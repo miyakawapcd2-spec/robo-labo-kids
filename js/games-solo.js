@@ -164,11 +164,15 @@
       } else if (st.kind === 'word_choice' || st.kind === 'word_spell') {
         layoutWordItems(st.orbs || st.tiles, this.w, this.h);
       } else if (st.kind === 'clock_choice' || st.kind === 'clock_set') {
-        const cm = getClockMetrics(this.w, this.h, st.kind === 'clock_set');
-        st.clockX = cm.cx;
-        st.clockY = cm.cy;
-        st.clockR = cm.r;
-        if (st.orbs) layoutClockOrbs(st.orbs, this.w, this.h, cm);
+        if (st.kind === 'clock_set') {
+          this.syncClockSetLayout();
+        } else {
+          const cm = getClockMetrics(this.w, this.h, false);
+          st.clockX = cm.cx;
+          st.clockY = cm.cy;
+          st.clockR = cm.r;
+          if (st.orbs) layoutClockOrbs(st.orbs, this.w, this.h, cm);
+        }
       }
     },
 
@@ -183,6 +187,7 @@
       this.starsEarned = 0;
       this.comboCount = 0;
       this.usedWordKeys = new Set();
+      this.usedClockKeys = new Set();
       const comboBadge = document.getElementById('comboBadge');
       if (comboBadge) comboBadge.classList.add('hidden');
       this.onFinishCallback = onFinish;
@@ -721,7 +726,7 @@
       if (this.age === '4') {
         if (level >= 5 && this.wave % 2 === 1) {
           const targetH = 1 + ((this.wave * 3 + level) % 12);
-          const targetM = (this.wave % 2 === 1) ? 30 : 0;
+          const targetM = ((Math.floor(this.wave / 2) + level) % 2 === 0) ? 0 : 30;
           const totalTarget = (targetH % 12) * 60 + targetM;
           const offsetMin = ((this.wave % 3) + 2) * 60;
           const initTotal = (totalTarget + offsetMin) % 720;
@@ -823,9 +828,17 @@
 
         const isCalc = level >= 3 && (level <= 4 || this.wave % 2 === 0);
         const minStep = 5;
-        const baseM = Math.floor(Math.random() * 12) * minStep;
-        const baseH = 1 + Math.floor(Math.random() * 12);
-        const deltaMin = isCalc ? [10, 15, 20, 30][Math.floor(Math.random() * 4)] : 0;
+        let baseM = Math.floor(Math.random() * 12) * minStep;
+        let baseH = 1 + Math.floor(Math.random() * 12);
+        let deltaMin = isCalc ? [10, 15, 20, 30][Math.floor(Math.random() * 4)] : 0;
+        for (let g = 0; g < 16; g++) {
+          const key = `7:${baseH}:${baseM}:${deltaMin}`;
+          if (!this.usedClockKeys.has(key)) break;
+          baseM = Math.floor(Math.random() * 12) * minStep;
+          baseH = 1 + Math.floor(Math.random() * 12);
+          deltaMin = isCalc ? [10, 15, 20, 30][Math.floor(Math.random() * 4)] : 0;
+        }
+        this.usedClockKeys.add(`7:${baseH}:${baseM}:${deltaMin}`);
         const endTotal = ((baseH % 12) * 60 + baseM + deltaMin) % 720;
         const ansH = Math.floor(endTotal / 60) === 0 ? 12 : Math.floor(endTotal / 60);
         const ansM = endTotal % 60;
@@ -879,10 +892,22 @@
       }
     },
 
+    syncClockSetLayout() {
+      const st = this.modeState;
+      if (!st || st.kind !== 'clock_set') return;
+      const panel = document.getElementById('clockCtrlPanel');
+      const panelH = panel ? panel.offsetHeight : 0;
+      const cm = getClockMetrics(this.w, this.h, true, panelH);
+      st.clockX = cm.cx;
+      st.clockY = cm.cy;
+      st.clockR = cm.r;
+    },
+
     renderClockControlUI() {
       const st = this.modeState;
       if (!st || st.kind !== 'clock_set') return;
       const is7 = st.stepMin === 5;
+      const stepLbl = formatMinuteJp(st.stepMin);
       this.overlay.innerHTML = `
         <div class="interactive-panel" id="clockCtrlPanel">
           <div style="font-size:0.78rem;color:#b3e5fc;font-weight:800;margin-bottom:6px;">
@@ -890,8 +915,8 @@
           </div>
           <div class="clock-btn-row">
             ${is7 ? '<button class="clock-step-btn" data-d="-60">⏪ -1じかん</button>' : ''}
-            <button class="clock-step-btn" data-d="-${st.stepMin}">◀ -${st.stepMin}ふん</button>
-            <button class="clock-step-btn" data-d="${st.stepMin}">+${st.stepMin}ふん ▶</button>
+            <button class="clock-step-btn" data-d="-${st.stepMin}">◀ -${stepLbl}</button>
+            <button class="clock-step-btn" data-d="${st.stepMin}">+${stepLbl} ▶</button>
             ${is7 ? '<button class="clock-step-btn" data-d="60">+1じかん ⏩</button>' : ''}
             <button class="clock-fire-btn" id="btnClockLaunch">🚀 はっしゃ！</button>
           </div>
@@ -921,16 +946,19 @@
           }
         });
       }
+      this.syncClockSetLayout();
     },
 
     drawClockScene(ctx, st, t) {
       const roboCfg = window.AdaptiveAI.getCurrentRobot(this.age);
-      const isTab = this.w >= 640;
+      const isTab = this.w >= 640 && this.h >= 500;
       const isSet = st.kind === 'clock_set';
+      const isShortLand = !isSet && this.w >= 480 && this.h < 340;
 
-      const rx = isSet ? (isTab ? this.w * 0.16 : this.w * 0.15) : this.w * 0.5;
-      const ry = isSet ? st.clockY + st.clockR * 0.28 : (isTab ? this.h - 74 : this.h - 56);
-      window.RoboRenderer.drawRobot(ctx, rx, ry, isTab ? 0.72 : (isSet ? 0.45 : 0.52), roboCfg, { time: t, pose: this.roboAnim.pose });
+      const rx = isSet ? (isTab ? this.w * 0.16 : this.w * 0.14) : isShortLand ? 34 : this.w * 0.5;
+      const ry = isSet ? st.clockY + st.clockR * 0.24 : isShortLand ? this.h - 32 : (isTab ? this.h - 74 : this.h - 54);
+      const roboSc = isTab ? 0.72 : (isSet ? Math.min(0.45, Math.max(0.28, st.clockR / 155)) : (isShortLand ? 0.34 : 0.52));
+      window.RoboRenderer.drawRobot(ctx, rx, ry, roboSc, roboCfg, { time: t, pose: this.roboAnim.pose });
 
       if (this.beamShot) {
         ctx.save();
@@ -3324,17 +3352,19 @@
     return `${h}じ ${formatMinuteJp(m)}`;
   }
 
-  function getClockMetrics(w, h, isSet) {
-    const isTab = w >= 640;
+  function getClockMetrics(w, h, isSet, panelH) {
+    const isTab = w >= 640 && h >= 500;
     if (isSet) {
-      const panelReserve = isTab ? 146 : 128;
-      const availH = Math.max(160, h - panelReserve);
-      const r = isTab
-        ? Math.min(118, availH * 0.42, w * 0.24)
-        : Math.min(92, availH * 0.42, w * 0.27);
+      const panelReserve = (panelH && panelH > 0) ? (panelH + 16) : (isTab ? 140 : 120);
+      const availH = Math.max(88, h - panelReserve);
+      const r = Math.max(30, Math.min(isTab ? 116 : 88, availH * 0.43, w * 0.26));
       const cx = isTab ? w * 0.54 : w * 0.56;
       const cy = availH * 0.50;
       return { cx, cy, r };
+    }
+    if (w >= 480 && h < 340) {
+      const r = Math.max(36, Math.min(72, h * 0.41, w * 0.16));
+      return { cx: Math.max(r + 16, w * 0.25), cy: h * 0.50, r };
     }
     const r = isTab
       ? Math.min(104, h * 0.19, w * 0.20)
@@ -3346,17 +3376,49 @@
 
   function layoutClockOrbs(orbs, w, h, cm) {
     if (!orbs || orbs.length === 0) return;
-    const isTab = w >= 640;
-    const topY = cm.cy + cm.r + (isTab ? 20 : 12);
-    const botY = h - (isTab ? 132 : 98);
-    const areaH = Math.max(110, botY - topY);
+    const isTab = w >= 640 && h >= 500;
     const n = orbs.length;
 
+    if (w >= 480 && h < 340) {
+      const leftX = cm.cx + cm.r + 22;
+      const rightX = w - 14;
+      const areaW = Math.max(180, rightX - leftX);
+      if (n === 4) {
+        const r = Math.max(24, Math.min(42, (h - 24) * 0.20, areaW * 0.21));
+        const dx = Math.max(r + 12, areaW * 0.25);
+        const midX = leftX + areaW * 0.5;
+        const y1 = h * 0.25;
+        const y2 = h * 0.75;
+        const pos = [[-dx, y1], [dx, y1], [-dx, y2], [dx, y2]];
+        orbs.forEach((o, i) => {
+          o.x = midX + pos[i][0];
+          o.baseY = pos[i][1];
+          o.y = o.baseY;
+          o.r = r;
+        });
+      } else {
+        const laneW = areaW / n;
+        const r = Math.max(28, Math.min(46, laneW * 0.43, h * 0.34));
+        const yMid = h * 0.5;
+        orbs.forEach((o, i) => {
+          o.x = leftX + laneW * (i + 0.5);
+          o.baseY = yMid + (i % 2 === 0 ? -4 : 6);
+          o.y = o.baseY;
+          o.r = r;
+        });
+      }
+      return;
+    }
+
+    const topY = cm.cy + cm.r + (isTab ? 20 : 12);
+    const botY = h - (isTab ? 132 : 102);
+    const areaH = Math.max(110, botY - topY);
+
     if (n === 4 && w < 540) {
-      const r = Math.min(44, areaH * 0.22, w * 0.13);
+      const r = Math.min(42, areaH * 0.20, w * 0.13);
       const dx = Math.min(92, Math.max(r * 2 + 16, w * 0.24));
-      const y1 = topY + areaH * 0.28;
-      const y2 = topY + areaH * 0.72;
+      const y1 = topY + areaH * 0.24;
+      const y2 = topY + areaH * 0.76;
       const pos = [[-dx, y1], [dx, y1], [-dx, y2], [dx, y2]];
       orbs.forEach((o, i) => {
         o.x = w * 0.5 + pos[i][0];
@@ -3442,7 +3504,7 @@
     }
 
     if (is7 || showHint) {
-      ctx.fillStyle = '#0077b6';
+      ctx.fillStyle = '#fff59d';
       ctx.font = `800 ${Math.max(8, Math.round(r * 0.11))}px sans-serif`;
       for (let m = 5; m < 60; m += 5) {
         const ang = (m / 60) * Math.PI * 2 - Math.PI / 2;

@@ -247,8 +247,8 @@
 
     evaluateBadges() {
       if (!Array.isArray(this.state.badges)) this.state.badges = [];
-      const s4 = this.state.skills['4'];
-      const s7 = this.state.skills['7'];
+      const s4 = (this.state.skills && this.state.skills['4']) || {};
+      const s7 = (this.state.skills && this.state.skills['7']) || {};
       const doms = ['math', 'shape', 'logic', 'word', 'clock'];
       const totalSolved = doms.reduce((acc, d) => acc + (s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0), 0);
       const clockSolved = (s4.clock ? s4.clock.solved : 0) + (s7.clock ? s7.clock.solved : 0);

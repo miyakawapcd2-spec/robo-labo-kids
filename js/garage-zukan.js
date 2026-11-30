@@ -207,6 +207,9 @@
 
       window.AdaptiveAI.addStars(-5);
       const won = window.AdaptiveAI.unlockRandomPart();
+      if (won && window.AdaptiveAI.evaluateBadges) {
+        window.AdaptiveAI.evaluateBadges();
+      }
       this.refreshHeader();
       this.renderPartsGrid();
       if (window.AppMain) window.AppMain.refreshHomeBadges();
@@ -897,7 +900,7 @@
     { id: 'iss',        q: 'うちゅうステーションでは、あさひが 1にちに なんかい みられる？', choices: ['1かい', '5かい', '16かい'], ansIdx: 2, hint: 'ちきゅうの まわりを 1にちに 16かいも まわるからだよ！' },
     { id: 'rover',      q: 'かせい たんさしゃは いくつ の タイヤで あかい ほしを はしる？', choices: ['2つ', '4つ', '6つ'], ansIdx: 2, hint: 'でこぼこみちでも へっちゃらな かずだよ！' },
     { id: 'submarine',  q: 'しんかい せんすいかんの カプセルは どの きんぞくで できている？', choices: ['じょうぶな チタン', 'やわらかい ねんど', 'あつい かみ'], ansIdx: 0, hint: 'みずの おす ちからに まけない とくべつな きんぞくだよ！' },
-    { id: 'gear',       q: 'ちいさい ギアで おおきい ギアを まわすと どうなる？', choices: ['すごく かるく まわる（パワー だい！）', 'うごかなくなる', 'おとが きえる'], ansIdx: 0, hint: 'ゆっくりになる かわりに すごい パワーが でるよ！' },,
+    { id: 'gear',       q: 'ちいさい ギアで おおきい ギアを まわすと どうなる？', choices: ['すごく かるく まわる（パワー だい！）', 'うごかなくなる', 'おとが きえる'], ansIdx: 0, hint: 'ゆっくりになる かわりに すごい パワーが でるよ！' },
     { id: 'magnet',     q: 'じしゃくの あかい Nきょくと あおい Sきょくを ちかづけると？', choices: ['なかよく くっつく', 'とおくへ にげる', 'なにも おきない'], ansIdx: 0, hint: 'ちがう きょく どうしは ひかれあうよ！' },
     { id: 'elec',       q: 'カミナリが ピカッと ひかってから ゴロゴロきこえるのは なぜ？', choices: ['ひかりの ほうが ずっと はやいから', 'くもが ねているから', 'あめが おもいから'], ansIdx: 0, hint: 'ひかり と おとの スピードを くらべてみよう！' },
     { id: 'rainbow',    q: 'あめあがりの そらで にじを みつける コツは？', choices: ['たいようを せなかに して みる', 'たいようを まっすぐ みる', 'じめんを みる'], ansIdx: 0, hint: 'たいようの ひかりが あまつぶに あたって はねかえるよ！' },
@@ -973,13 +976,25 @@
 
     startQuiz() {
       window.RoboAudio.snap();
-      const pool = ZUKAN_QUIZ_BANK.slice();
+      const pool = ZUKAN_QUIZ_BANK.filter(Boolean);
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];
       }
+      const picked = pool.slice(0, 5).map((item) => {
+        const correctText = item.choices[item.ansIdx];
+        const choices = item.choices.slice();
+        for (let i = choices.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [choices[i], choices[j]] = [choices[j], choices[i]];
+        }
+        return Object.assign({}, item, {
+          choices,
+          ansIdx: choices.indexOf(correctText)
+        });
+      });
       this.quizState = {
-        questions: pool.slice(0, 5),
+        questions: picked,
         idx: 0,
         starsEarned: 0,
         locked: false

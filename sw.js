@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robo-labo-kids-v17-clock-quiz-boss5-badges';
+const CACHE_NAME = 'robo-labo-kids-v18-bugfix-sweep';
 const CORE_ASSETS = [
   './',
   './index.html',

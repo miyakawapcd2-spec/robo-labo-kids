@@ -405,6 +405,9 @@
       });
       document.getElementById('btnZukanBack').addEventListener('click', () => {
         window.RoboAudio.tap();
+        if (window.ZukanManager && window.ZukanManager.quizState) {
+          window.ZukanManager.closeQuiz();
+        }
         if (window.ZukanManager && window.ZukanManager.detailItem) {
           window.ZukanManager.closeDetail();
         } else {
