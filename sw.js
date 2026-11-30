@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robo-labo-kids-v16-zukan21-parts48';
+const CACHE_NAME = 'robo-labo-kids-v17-clock-quiz-boss5-badges';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -23,12 +23,16 @@ const CORE_ASSETS = [
   './img/boss_0.webp',
   './img/boss_1.webp',
   './img/boss_2.webp',
+  './img/boss_3.webp',
+  './img/boss_4.webp',
   './img/zukan_trex.webp',
   './img/zukan_tricera.webp',
   './img/zukan_ptera.webp',
   './img/zukan_brachio.webp',
   './img/zukan_stego.webp',
   './img/zukan_spino.webp',
+  './img/zukan_ankylo.webp',
+  './img/zukan_mosa.webp',
   './img/zukan_rocket.webp',
   './img/zukan_blackhole.webp',
   './img/zukan_solar.webp',
@@ -36,6 +40,7 @@ const CORE_ASSETS = [
   './img/zukan_firetruck.webp',
   './img/zukan_iss.webp',
   './img/zukan_rover.webp',
+  './img/zukan_submarine.webp',
   './img/zukan_gear.webp',
   './img/zukan_magnet.webp',
   './img/zukan_elec.webp',

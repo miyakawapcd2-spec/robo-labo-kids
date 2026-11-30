@@ -34,13 +34,15 @@
           math:  makeSkillEntry(),
           shape: makeSkillEntry(),
           logic: makeSkillEntry(),
-          word:  makeSkillEntry()
+          word:  makeSkillEntry(),
+          clock: makeSkillEntry()
         },
         '7': {
           math:  makeSkillEntry(),
           shape: makeSkillEntry(),
           logic: makeSkillEntry(),
-          word:  makeSkillEntry()
+          word:  makeSkillEntry(),
+          clock: makeSkillEntry()
         }
       },
       // P2 #8: タッグモード専用の統計をソロ習熟度から完全に分離
@@ -50,7 +52,10 @@
         commanderAttempts: 0
       },
       coopStage: 1,
-      coopClears: 0
+      coopClears: 0,
+      dailyStamps: [],
+      zukanQuizClears: 0,
+      badges: []
     };
   }
 
@@ -66,7 +71,7 @@
           this.state = Object.assign(def, parsed);
           ['4', '7'].forEach((age) => {
             this.state.skills[age] = Object.assign({}, def.skills[age], (parsed.skills && parsed.skills[age]) || {});
-            ['math', 'shape', 'logic', 'word'].forEach((dom) => {
+            ['math', 'shape', 'logic', 'word', 'clock'].forEach((dom) => {
               this.state.skills[age][dom] = Object.assign(makeSkillEntry(), this.state.skills[age][dom]);
               if (!Array.isArray(this.state.skills[age][dom].recent)) {
                 this.state.skills[age][dom].recent = [];
@@ -74,6 +79,9 @@
             });
           });
           this.state.coopStats = Object.assign(def.coopStats, parsed.coopStats || {});
+          if (!Array.isArray(this.state.dailyStamps)) this.state.dailyStamps = [];
+          if (typeof this.state.zukanQuizClears !== 'number') this.state.zukanQuizClears = 0;
+          if (!Array.isArray(this.state.badges)) this.state.badges = [];
           if (!Array.isArray(this.state.robots) || this.state.robots.length < 2) {
             this.state.robots = def.robots;
           }
@@ -201,6 +209,76 @@
       this.state.unlocked[pick.cat].push(pick.part.id);
       this.save();
       return pick;
+    },
+
+    getTodayKey() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    },
+
+    recordDailyClear() {
+      if (!Array.isArray(this.state.dailyStamps)) this.state.dailyStamps = [];
+      const today = this.getTodayKey();
+      let isNewToday = false;
+      if (!this.state.dailyStamps.includes(today)) {
+        this.state.dailyStamps.push(today);
+        this.state.stars = Math.max(0, (this.state.stars || 0) + 3);
+        isNewToday = true;
+      }
+      this.save();
+      return { isNewToday, totalDays: this.state.dailyStamps.length, today };
+    },
+
+    getBadgeDefs() {
+      return [
+        { id: 'first_clear', emoji: '🌟', title: 'はじめて クリア',           desc: 'どれか 1かい ゲームを クリアしよう' },
+        { id: 'clock_hero',  emoji: '⏰', title: 'とけい マスター',           desc: 'タイム・ランチャーを あそんで クリアしよう' },
+        { id: 'zukan_dr',    emoji: '📖', title: 'ずかん はかせ',             desc: 'ひらめき ずかんクイズを クリアしよう' },
+        { id: 'tag_hero',    emoji: '🤝', title: 'きょうだい ヒーロー',       desc: 'ふたりタッグで かいじゅうを たおそう' },
+        { id: 'parts_15',    emoji: '🔧', title: 'メカ ビルダー',             desc: 'ロボパーツを 15こ あつめよう' },
+        { id: 'parts_30',    emoji: '⚙️', title: 'ちょうごうきん コレクター', desc: 'ロボパーツを 30こ あつめよう' },
+        { id: 'streak_3',    emoji: '📅', title: '3にち たんけんたい',        desc: 'まいにち スタンプを 3にち あつめよう' },
+        { id: 'all_games',   emoji: '👑', title: 'ぜんぶの ゲーム せいは',    desc: '5しゅるいの ゲームを ぜんぶ あそぼう' }
+      ];
+    },
+
+    evaluateBadges() {
+      if (!Array.isArray(this.state.badges)) this.state.badges = [];
+      const s4 = this.state.skills['4'];
+      const s7 = this.state.skills['7'];
+      const doms = ['math', 'shape', 'logic', 'word', 'clock'];
+      const totalSolved = doms.reduce((acc, d) => acc + (s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0), 0);
+      const clockSolved = (s4.clock ? s4.clock.solved : 0) + (s7.clock ? s7.clock.solved : 0);
+      const playedAllGames = doms.every((d) => ((s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0)) >= 1);
+      const ownedCount = ['head', 'body', 'arm', 'leg', 'color'].reduce(
+        (acc, c) => acc + ((this.state.unlocked && Array.isArray(this.state.unlocked[c])) ? this.state.unlocked[c].length : 0),
+        0
+      );
+      const stampsCount = Array.isArray(this.state.dailyStamps) ? this.state.dailyStamps.length : 0;
+
+      const checks = {
+        first_clear: totalSolved >= 1 || (this.state.coopClears || 0) >= 1 || (this.state.zukanQuizClears || 0) >= 1,
+        clock_hero:  clockSolved >= 5,
+        zukan_dr:    (this.state.zukanQuizClears || 0) >= 1,
+        tag_hero:    (this.state.coopClears || 0) >= 1,
+        parts_15:    ownedCount >= 15,
+        parts_30:    ownedCount >= 30,
+        streak_3:    stampsCount >= 3,
+        all_games:   playedAllGames
+      };
+
+      const newlyEarned = [];
+      this.getBadgeDefs().forEach((def) => {
+        if (checks[def.id] && !this.state.badges.includes(def.id)) {
+          this.state.badges.push(def.id);
+          newlyEarned.push(def);
+        }
+      });
+      if (newlyEarned.length > 0) this.save();
+      return newlyEarned;
     },
 
     /* =======================================================================

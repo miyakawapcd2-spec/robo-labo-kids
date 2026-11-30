@@ -163,6 +163,12 @@
         recomputeGearNetwork(st);
       } else if (st.kind === 'word_choice' || st.kind === 'word_spell') {
         layoutWordItems(st.orbs || st.tiles, this.w, this.h);
+      } else if (st.kind === 'clock_choice' || st.kind === 'clock_set') {
+        const cm = getClockMetrics(this.w, this.h, st.kind === 'clock_set');
+        st.clockX = cm.cx;
+        st.clockY = cm.cy;
+        st.clockR = cm.r;
+        if (st.orbs) layoutClockOrbs(st.orbs, this.w, this.h, cm);
       }
     },
 
@@ -184,7 +190,7 @@
       this.particles = new window.RoboRenderer.ParticleSystem();
 
       this.resizeCanvas();
-      const bgmKey = (gameType === 'math' || gameType === 'word') ? 'meteor' : gameType === 'shape' ? 'mecha' : 'logic';
+      const bgmKey = (gameType === 'math' || gameType === 'word') ? 'meteor' : (gameType === 'shape' || gameType === 'clock') ? 'mecha' : 'logic';
       window.RoboAudio.playBgm(bgmKey);
 
       this.nextWave();
@@ -277,6 +283,8 @@
         this.setupShapeWave(sk.level);
       } else if (this.gameType === 'word') {
         this.setupWordWave(sk.level);
+      } else if (this.gameType === 'clock') {
+        this.setupClockWave(sk.level);
       } else {
         this.setupLogicWave(sk.level);
       }
@@ -704,6 +712,283 @@
       }
     },
 
+    /* =======================================================================
+     * 5. タイム・ランチャー (CLOCK: 4さい ぴったし＆はん / 7さい 5ふんきざみ＆けいさん)
+     * ======================================================================= */
+    setupClockWave(level) {
+      if (!this.usedClockKeys) this.usedClockKeys = new Set();
+
+      if (this.age === '4') {
+        if (level >= 5 && this.wave % 2 === 1) {
+          const targetH = 1 + ((this.wave * 3 + level) % 12);
+          const targetM = (this.wave % 2 === 1) ? 30 : 0;
+          const totalTarget = (targetH % 12) * 60 + targetM;
+          const offsetMin = ((this.wave % 3) + 2) * 60;
+          const initTotal = (totalTarget + offsetMin) % 720;
+          const cm = getClockMetrics(this.w, this.h, true);
+          const label = formatClockLabel(targetH, targetM, true);
+          this.setPrompt(
+            `はりを【 ${label} 】に あわせて はっしゃ！`,
+            `とけいの はりを ${label} に あわせて、はっしゃボタンを おそう！`
+          );
+          this.modeState = {
+            kind: 'clock_set',
+            targetTotalMin: totalTarget,
+            curTotalMin: initTotal,
+            targetLabel: label,
+            stepMin: 30,
+            clockX: cm.cx,
+            clockY: cm.cy,
+            clockR: cm.r,
+            locked: false
+          };
+          this.renderClockControlUI();
+          return;
+        }
+
+        const allowHalf = level >= 3;
+        let candH = 1 + Math.floor(Math.random() * 12);
+        let candM = (allowHalf && (this.wave % 2 === 1 || Math.random() < 0.5)) ? 30 : 0;
+        for (let g = 0; g < 16; g++) {
+          const key = `${candH}:${candM}`;
+          if (!this.usedClockKeys.has(key)) break;
+          candH = 1 + Math.floor(Math.random() * 12);
+          candM = (allowHalf && g % 2 === 1) ? 30 : 0;
+        }
+        this.usedClockKeys.add(`${candH}:${candM}`);
+
+        const ansLabel = formatClockLabel(candH, candM, true);
+        const set = new Set([ansLabel]);
+        if (allowHalf) {
+          set.add(formatClockLabel(candH, candM === 0 ? 30 : 0, true));
+        }
+        while (set.size < 3) {
+          const wh = 1 + Math.floor(Math.random() * 12);
+          const wm = allowHalf && Math.random() < 0.5 ? 30 : 0;
+          set.add(formatClockLabel(wh, wm, true));
+        }
+        const choices = shuffleArray(Array.from(set));
+        const cm = getClockMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutClockOrbs(orbs, this.w, this.h, cm);
+
+        this.setPrompt(
+          'とけいは なんじかな？ ただしいものを タッチ！',
+          'とけいの はりを みて、いま なんじか タッチしてね！'
+        );
+        this.modeState = {
+          kind: 'clock_choice',
+          subMode: 'read_4',
+          dispH: candH,
+          dispM: candM,
+          ansH: candH,
+          ansM: candM,
+          deltaMin: 0,
+          answer: ansLabel,
+          orbs,
+          clockX: cm.cx,
+          clockY: cm.cy,
+          clockR: cm.r,
+          showHint: false,
+          locked: false
+        };
+      } else {
+        if (level >= 5 && this.wave % 2 === 1) {
+          const targetH = 1 + ((this.wave * 5 + level) % 12);
+          const minOpts = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+          const targetM = minOpts[(this.wave + level) % minOpts.length];
+          const totalTarget = (targetH % 12) * 60 + targetM;
+          const offsetMin = 65 + (this.wave % 3) * 15;
+          const initTotal = (totalTarget - offsetMin + 720) % 720;
+          const cm = getClockMetrics(this.w, this.h, true);
+          const label = formatClockLabel(targetH, targetM, false);
+          this.setPrompt(
+            `はりを【 ${label} 】に あわせて はっしゃ！`,
+            `とけいの はりを ${label} に あわせて、はっしゃボタンを おそう！`
+          );
+          this.modeState = {
+            kind: 'clock_set',
+            targetTotalMin: totalTarget,
+            curTotalMin: initTotal,
+            targetLabel: label,
+            stepMin: 5,
+            clockX: cm.cx,
+            clockY: cm.cy,
+            clockR: cm.r,
+            locked: false
+          };
+          this.renderClockControlUI();
+          return;
+        }
+
+        const isCalc = level >= 3 && (level <= 4 || this.wave % 2 === 0);
+        const minStep = 5;
+        const baseM = Math.floor(Math.random() * 12) * minStep;
+        const baseH = 1 + Math.floor(Math.random() * 12);
+        const deltaMin = isCalc ? [10, 15, 20, 30][Math.floor(Math.random() * 4)] : 0;
+        const endTotal = ((baseH % 12) * 60 + baseM + deltaMin) % 720;
+        const ansH = Math.floor(endTotal / 60) === 0 ? 12 : Math.floor(endTotal / 60);
+        const ansM = endTotal % 60;
+
+        const ansLabel = formatClockLabel(ansH, ansM, false);
+        const set = new Set([ansLabel]);
+        const offsets = [-10, -5, 5, 10, 15, 30, 60, -60];
+        let guard = 0;
+        while (set.size < 4 && guard < 60) {
+          guard++;
+          const df = offsets[Math.floor(Math.random() * offsets.length)];
+          const candT = (endTotal + df + 720) % 720;
+          const ch = Math.floor(candT / 60) === 0 ? 12 : Math.floor(candT / 60);
+          const cmVal = candT % 60;
+          set.add(formatClockLabel(ch, cmVal, false));
+        }
+        const choices = shuffleArray(Array.from(set));
+        const cm = getClockMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutClockOrbs(orbs, this.w, this.h, cm);
+
+        if (isCalc) {
+          const baseLbl = formatClockLabel(baseH, baseM, false);
+          const deltaStr = formatMinuteJp(deltaMin);
+          this.setPrompt(
+            `いま ${baseLbl}。あと ${deltaStr} たつと なんじ？`,
+            `いま ${baseLbl} です。あと ${deltaStr} たつと なんじに なるかな？`
+          );
+        } else {
+          this.setPrompt(
+            'とけいは なんじ なんぷん？ ただしいものを タッチ！',
+            'ながいはりと みじかいはりを みて、いま なんじなんぷんか タッチしよう！'
+          );
+        }
+        this.modeState = {
+          kind: 'clock_choice',
+          subMode: isCalc ? 'calc_7' : 'read_7',
+          dispH: baseH,
+          dispM: baseM,
+          ansH,
+          ansM,
+          deltaMin,
+          answer: ansLabel,
+          orbs,
+          clockX: cm.cx,
+          clockY: cm.cy,
+          clockR: cm.r,
+          showHint: false,
+          locked: false
+        };
+      }
+    },
+
+    renderClockControlUI() {
+      const st = this.modeState;
+      if (!st || st.kind !== 'clock_set') return;
+      const is7 = st.stepMin === 5;
+      this.overlay.innerHTML = `
+        <div class="interactive-panel" id="clockCtrlPanel">
+          <div style="font-size:0.78rem;color:#b3e5fc;font-weight:800;margin-bottom:6px;">
+            ⏰ はりを うごかして【 <span style="color:#ffd600;">${st.targetLabel}</span> 】に あわせよう！
+          </div>
+          <div class="clock-btn-row">
+            ${is7 ? '<button class="clock-step-btn" data-d="-60">⏪ -1じかん</button>' : ''}
+            <button class="clock-step-btn" data-d="-${st.stepMin}">◀ -${st.stepMin}ふん</button>
+            <button class="clock-step-btn" data-d="${st.stepMin}">+${st.stepMin}ふん ▶</button>
+            ${is7 ? '<button class="clock-step-btn" data-d="60">+1じかん ⏩</button>' : ''}
+            <button class="clock-fire-btn" id="btnClockLaunch">🚀 はっしゃ！</button>
+          </div>
+        </div>
+      `;
+
+      this.overlay.querySelectorAll('.clock-step-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (st.locked) return;
+          const d = Number(btn.getAttribute('data-d')) || 0;
+          st.curTotalMin = (st.curTotalMin + d + 720) % 720;
+          window.RoboAudio.gearTick();
+        });
+      });
+
+      const fireBtn = document.getElementById('btnClockLaunch');
+      if (fireBtn) {
+        fireBtn.addEventListener('click', () => {
+          if (st.locked) return;
+          if (st.curTotalMin === st.targetTotalMin) {
+            window.RoboAudio.laser();
+            this.particles.burst(st.clockX, st.clockY, '#ffd600', 28, 240);
+            this.roboAnim = { pose: 'beam', timer: 0.55 };
+            this.completeWave(st.clockX, st.clockY, 'じかん ピッタリ！ロケット はっしゃ！');
+          } else {
+            this.registerMistake(st.clockX, st.clockY - st.clockR * 0.5, `もうすこし！もくひょうは ${st.targetLabel} だよ！`);
+          }
+        });
+      }
+    },
+
+    drawClockScene(ctx, st, t) {
+      const roboCfg = window.AdaptiveAI.getCurrentRobot(this.age);
+      const isTab = this.w >= 640;
+      const isSet = st.kind === 'clock_set';
+
+      const rx = isSet ? (isTab ? this.w * 0.16 : this.w * 0.15) : this.w * 0.5;
+      const ry = isSet ? st.clockY + st.clockR * 0.28 : (isTab ? this.h - 74 : this.h - 56);
+      window.RoboRenderer.drawRobot(ctx, rx, ry, isTab ? 0.72 : (isSet ? 0.45 : 0.52), roboCfg, { time: t, pose: this.roboAnim.pose });
+
+      if (this.beamShot) {
+        ctx.save();
+        ctx.strokeStyle = '#ffd600';
+        ctx.lineWidth = 12;
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry - 22);
+        ctx.lineTo(this.beamShot.tx, this.beamShot.ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const dispTotal = isSet ? st.curTotalMin : ((st.dispH % 12) * 60 + st.dispM);
+      const dispH = Math.floor(dispTotal / 60) === 0 ? 12 : Math.floor(dispTotal / 60);
+      const dispM = dispTotal % 60;
+      drawAnalogClockFace(ctx, st.clockX, st.clockY, st.clockR, dispH, dispM, {
+        is7: this.age === '7',
+        showHint: Boolean(st.showHint),
+        deltaMin: st.deltaMin || 0
+      });
+
+      if (!isSet && st.orbs) {
+        for (const o of st.orbs) {
+          const sx = o.shake > 0 ? Math.sin(t * 55) * 7 : 0;
+          const isAnsHint = st.showHint && o.val === st.answer;
+          ctx.save();
+          ctx.translate(o.x + sx, o.y);
+          const og = ctx.createRadialGradient(-o.r * 0.25, -o.r * 0.25, 4, 0, 0, o.r);
+          if (isAnsHint) {
+            og.addColorStop(0, '#ff80ab');
+            og.addColorStop(1, '#ad1457');
+          } else {
+            og.addColorStop(0, '#1e88e5');
+            og.addColorStop(1, '#10285a');
+          }
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.arc(0, 0, o.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = isAnsHint ? 4 : 3;
+          ctx.strokeStyle = isAnsHint ? '#ffd600' : '#80f0ff';
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          const str = String(o.val);
+          const baseFs = str.length >= 8 ? 12.5 : str.length >= 6 ? 14 : 16;
+          const fs = Math.round(baseFs * Math.max(0.95, Math.min(1.4, o.r / 42)));
+          ctx.font = `900 ${fs}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(str, 0, 1);
+          ctx.restore();
+        }
+      }
+    },
+
     renderProgrammingUI() {
       const st = this.modeState;
       if (!st || st.kind !== 'logic_prog') return;
@@ -992,6 +1277,22 @@
               o.shake = 0.45;
               st.showHint = true;
               this.registerMistake(o.x, o.y - o.r);
+            }
+            return;
+          }
+        }
+      } else if (st.kind === 'clock_choice') {
+        for (const o of st.orbs) {
+          if (Math.hypot(pos.x - o.x, pos.y - o.y) <= o.r + 12) {
+            if (o.val === st.answer) {
+              window.RoboAudio.laser();
+              this.beamShot = { tx: o.x, ty: o.y, timer: 0.3 };
+              this.roboAnim = { pose: 'beam', timer: 0.45 };
+              this.completeWave(o.x, o.y, 'じかん ピッタリ！すごーい！');
+            } else {
+              o.shake = 0.45;
+              st.showHint = true;
+              this.registerMistake(o.x, o.y - o.r, 'みじかい はりと ながい はりを よく みてね！');
             }
             return;
           }
@@ -1352,7 +1653,7 @@
         for (const g of st.gears) {
           if (g.omega !== 0) g.angle += g.omega * dt;
         }
-      } else if (st.kind === 'word_choice') {
+      } else if (st.kind === 'word_choice' || st.kind === 'clock_choice') {
         for (const o of st.orbs) {
           o.y = o.baseY + Math.sin(t * 2.4 + o.phase) * 5;
           if (o.shake > 0) o.shake = Math.max(0, o.shake - dt);
@@ -1376,6 +1677,8 @@
         this.drawMathScene(ctx, st, t);
       } else if (st.kind === 'word_choice' || st.kind === 'word_spell') {
         this.drawWordScene(ctx, st, t);
+      } else if (st.kind === 'clock_choice' || st.kind === 'clock_set') {
+        this.drawClockScene(ctx, st, t);
       } else if (st.kind === 'shape_4') {
         this.drawShape4Scene(ctx, st, t);
       } else if (st.kind === 'shape_gear') {
@@ -3007,6 +3310,180 @@
         it.r = isTab ? Math.min(58, laneW * 0.39, (midBot - midTop) * 0.24) : Math.min(42, laneW * 0.41);
       });
     }
+  }
+
+  function formatMinuteJp(m) {
+    if (!m) return '';
+    if (m % 10 === 0) return `${m}ぷん`;
+    return `${m}ふん`;
+  }
+
+  function formatClockLabel(h, m, useHan) {
+    if (m === 0) return `${h}じ`;
+    if (useHan && m === 30) return `${h}じ はん`;
+    return `${h}じ ${formatMinuteJp(m)}`;
+  }
+
+  function getClockMetrics(w, h, isSet) {
+    const isTab = w >= 640;
+    if (isSet) {
+      const panelReserve = isTab ? 146 : 128;
+      const availH = Math.max(160, h - panelReserve);
+      const r = isTab
+        ? Math.min(118, availH * 0.42, w * 0.24)
+        : Math.min(92, availH * 0.42, w * 0.27);
+      const cx = isTab ? w * 0.54 : w * 0.56;
+      const cy = availH * 0.50;
+      return { cx, cy, r };
+    }
+    const r = isTab
+      ? Math.min(104, h * 0.19, w * 0.20)
+      : Math.min(72, w * 0.20, h * 0.165);
+    const cx = w * 0.5;
+    const cy = isTab ? (r + 18) : (r + 10);
+    return { cx, cy, r };
+  }
+
+  function layoutClockOrbs(orbs, w, h, cm) {
+    if (!orbs || orbs.length === 0) return;
+    const isTab = w >= 640;
+    const topY = cm.cy + cm.r + (isTab ? 20 : 12);
+    const botY = h - (isTab ? 132 : 98);
+    const areaH = Math.max(110, botY - topY);
+    const n = orbs.length;
+
+    if (n === 4 && w < 540) {
+      const r = Math.min(44, areaH * 0.22, w * 0.13);
+      const dx = Math.min(92, Math.max(r * 2 + 16, w * 0.24));
+      const y1 = topY + areaH * 0.28;
+      const y2 = topY + areaH * 0.72;
+      const pos = [[-dx, y1], [dx, y1], [-dx, y2], [dx, y2]];
+      orbs.forEach((o, i) => {
+        o.x = w * 0.5 + pos[i][0];
+        o.baseY = pos[i][1];
+        o.y = o.baseY;
+        o.r = r;
+      });
+    } else {
+      const spanW = isTab ? Math.min(w - 60, 740) : (w - 22);
+      const startX = (w - spanW) * 0.5;
+      const laneW = spanW / n;
+      const r = Math.min(isTab ? 58 : 44, laneW * 0.44, areaH * 0.42);
+      const yMid = topY + areaH * 0.5;
+      orbs.forEach((o, i) => {
+        o.x = startX + laneW * (i + 0.5);
+        o.baseY = yMid + (i % 2 === 0 ? -4 : 6);
+        o.y = o.baseY;
+        o.r = r;
+      });
+    }
+  }
+
+  function drawAnalogClockFace(ctx, cx, cy, r, hour, minute, opts) {
+    const is7 = Boolean(opts && opts.is7);
+    const showHint = Boolean(opts && opts.showHint);
+    const deltaMin = (opts && opts.deltaMin) || 0;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    const rimG = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.3, 0, 0, r * 1.08);
+    rimG.addColorStop(0, '#4dd0e1');
+    rimG.addColorStop(0.65, '#1976d2');
+    rimG.addColorStop(1, '#0b1838');
+    ctx.fillStyle = rimG;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.07, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#ffd600';
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fbff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#142854';
+    ctx.stroke();
+
+    if (showHint && deltaMin > 0) {
+      const a0 = (minute / 60) * Math.PI * 2 - Math.PI / 2;
+      const a1 = ((minute + deltaMin) / 60) * Math.PI * 2 - Math.PI / 2;
+      ctx.fillStyle = 'rgba(0, 230, 118, 0.26)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r * 0.88, a0, a1);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    for (let m = 0; m < 60; m++) {
+      const ang = (m / 60) * Math.PI * 2 - Math.PI / 2;
+      const isHour = m % 5 === 0;
+      const r0 = r * (isHour ? 0.81 : 0.87);
+      const r1 = r * 0.92;
+      ctx.strokeStyle = isHour ? '#102454' : '#90a4ae';
+      ctx.lineWidth = isHour ? 2.6 : 1.1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+      ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#102454';
+    ctx.font = `900 ${Math.max(11, Math.round(r * 0.19))}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let h = 1; h <= 12; h++) {
+      const ang = (h / 12) * Math.PI * 2 - Math.PI / 2;
+      const nr = r * 0.67;
+      ctx.fillText(String(h), Math.cos(ang) * nr, Math.sin(ang) * nr + 1);
+    }
+
+    if (is7 || showHint) {
+      ctx.fillStyle = '#0077b6';
+      ctx.font = `800 ${Math.max(8, Math.round(r * 0.11))}px sans-serif`;
+      for (let m = 5; m < 60; m += 5) {
+        const ang = (m / 60) * Math.PI * 2 - Math.PI / 2;
+        const mr = r * 1.005;
+        ctx.fillText(String(m), Math.cos(ang) * mr, Math.sin(ang) * mr);
+      }
+    }
+
+    const minAng = (minute / 60) * Math.PI * 2 - Math.PI / 2;
+    ctx.save();
+    ctx.rotate(minAng);
+    ctx.strokeStyle = '#0288d1';
+    ctx.lineWidth = Math.max(3.2, r * 0.055);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.1, 0);
+    ctx.lineTo(r * 0.78, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    const hrAng = ((hour % 12) + minute / 60) * (Math.PI / 6) - Math.PI / 2;
+    ctx.save();
+    ctx.rotate(hrAng);
+    ctx.strokeStyle = '#ff1744';
+    ctx.lineWidth = Math.max(5.2, r * 0.088);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.08, 0);
+    ctx.lineTo(r * 0.50, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(5, r * 0.08), 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd600';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#102454';
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   window.SoloGames = SoloGames;

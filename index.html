@@ -112,6 +112,16 @@
             </div>
             <div class="mc-lv" id="lvBadgeWord">Lv.1</div>
           </button>
+
+          <button class="mission-card card-clock" data-game="clock" id="cardClock">
+            <div class="mc-icon">⏰</div>
+            <div class="mc-body">
+              <div class="mc-tag" id="tagClock">とけい・じかん</div>
+              <div class="mc-title">タイム・ランチャー</div>
+              <div class="mc-desc" id="descClock">とけいを よんで ロケット はっしゃ！</div>
+            </div>
+            <div class="mc-lv" id="lvBadgeClock">Lv.1</div>
+          </button>
         </div>
 
         <!-- ふたりタッグ専用出撃パネル（タッグ選択時） -->
@@ -142,7 +152,11 @@
         </button>
         <button class="dock-btn zukan-btn" id="btnOpenZukan">
           <span class="dock-icon">📖</span>
-          <span class="dock-text">ひらめきずかん</span>
+          <span class="dock-text">ずかん</span>
+        </button>
+        <button class="dock-btn badges-btn" id="btnOpenBadges">
+          <span class="dock-icon">🏆</span>
+          <span class="dock-text">スタンプ</span>
         </button>
       </nav>
     </section>
@@ -270,7 +284,7 @@
       <header class="play-hud">
         <button class="hud-back-btn" id="btnZukanBack">🏠 もどる</button>
         <h2 class="screen-head-title">📖 ひらめき だいずかん</h2>
-        <div class="star-pill small"><span id="zukanCountLabel">21</span> ページ</div>
+        <div class="star-pill small"><span id="zukanCountLabel">24</span> ページ</div>
       </header>
 
       <div class="zukan-cat-bar">
@@ -278,6 +292,7 @@
         <button class="zcat-btn" data-zcat="dino">🦖 きょうりゅう</button>
         <button class="zcat-btn" data-zcat="space">🚀 うちゅう・のりもの</button>
         <button class="zcat-btn" data-zcat="mech">⚙️ かがくのひみつ</button>
+        <button class="zquiz-launch-btn" id="btnStartZukanQuiz">❓ クイズ ⭐+7</button>
       </div>
 
       <div class="zukan-grid" id="zukanGrid"></div>
@@ -373,6 +388,53 @@
             <button class="btn-secondary" id="btnParentCloseBottom">とじる</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- ==================== モーダル：ひらめきずかんクイズ ==================== -->
+    <div id="modal-zukan-quiz" class="modal-backdrop hidden">
+      <div class="modal-card zukan-quiz-card">
+        <div class="parent-header">
+          <h3>❓ ひらめき ずかんクイズ</h3>
+          <button class="close-x-btn" id="btnZukanQuizClose">✕</button>
+        </div>
+        <div class="zq-prog-pill" id="zukanQuizProg">だい 1 / 5 もん</div>
+        <div id="zukanQuizBody" class="zq-body">
+          <div class="zq-img-wrap">
+            <img id="zukanQuizImg" alt="クイズのえ">
+          </div>
+          <p class="zq-question" id="zukanQuizQ"></p>
+          <div class="zq-choices" id="zukanQuizChoices"></div>
+          <div class="zq-feedback" id="zukanQuizFeedback"></div>
+        </div>
+        <div id="zukanQuizDone" class="zq-done hidden">
+          <div style="font-size:2.8rem;">🏆🎉</div>
+          <h4 class="zq-done-title">ずかん はかせ クリア！！</h4>
+          <p class="zq-done-reward" id="zukanQuizReward"></p>
+          <button class="btn-primary big" id="btnZukanQuizFinish">✨ とじる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== モーダル：まいにちスタンプ＆バッジ ==================== -->
+    <div id="modal-badges" class="modal-backdrop hidden">
+      <div class="modal-card badges-card">
+        <div class="parent-header">
+          <h3>🏆 スタンプ ＆ バッジ</h3>
+          <button class="close-x-btn" id="btnBadgesClose">✕</button>
+        </div>
+        <div class="badges-scroll">
+          <div class="stamps-panel">
+            <div class="stamps-head">
+              <span>📅 まいにち スタンプ（<span id="dailyStampCountLabel">0</span>にち）</span>
+              <small>きょう 1かいめ クリアで ⭐+3！</small>
+            </div>
+            <div class="stamps-row" id="dailyStampsRow"></div>
+          </div>
+          <div class="badges-section-label">🎖️ ひらめき バッジ コレクション</div>
+          <div class="badges-grid" id="badgesCollectionGrid"></div>
+        </div>
+        <button class="btn-secondary" id="btnBadgesCloseBottom">とじる</button>
       </div>
     </div>
   </div>

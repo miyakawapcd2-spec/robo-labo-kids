@@ -15,7 +15,7 @@
     { id: 'green_rect',  color: '#00e676', shape: 'rect',   label: '🟩 みどりの しかく', speech: 'みどりの しかくを タッチ！' }
   ];
 
-  const BOSS_NAMES = ['メカギドラ', 'マグマゴーレム', 'キングUFO'];
+  const BOSS_NAMES = ['メカギドラ', 'マグマゴーレム', 'キングUFO', 'スペースドラゴン', 'サイバークラーケン'];
 
   const CoopGame = {
     active: false,
@@ -530,7 +530,7 @@
     draw(t) {
       const tctx = this.topCtx;
       tctx.clearRect(0, 0, this.topW, this.topH);
-      const bossIdx = (this.stage - 1) % 3;
+      const bossIdx = (this.stage - 1) % BOSS_NAMES.length;
       const bossSc = Math.min(1.45, Math.max(0.85, Math.min(this.topW / 440, this.topH / 230)));
       window.RoboRenderer.drawMonster(tctx, this.topW * 0.22, this.topH * 0.52, bossSc, bossIdx, t, this.bossHitFlash);
 

@@ -410,6 +410,11 @@ button:active {
   border-color: #ffd54f;
 }
 
+.card-clock {
+  background: linear-gradient(135deg, #0b5e73, #1976d2);
+  border-color: #80f0ff;
+}
+
 .mc-icon {
   font-size: 2.3rem;
   width: 52px;
@@ -534,8 +539,8 @@ button:active {
 /* 下部ドック */
 .bottom-dock {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: 1.2fr 0.9fr 0.95fr;
+  gap: 7px;
   padding-top: 6px;
   flex-shrink: 0;
 }
@@ -544,14 +549,15 @@ button:active {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: 18px;
-  font-size: 0.98rem;
+  gap: 4px;
+  padding: 10px 6px;
+  border-radius: 16px;
+  font-size: clamp(0.74rem, 3.1vw, 0.96rem);
   font-weight: 900;
   border: 2px solid rgba(255, 255, 255, 0.3);
   box-shadow: 0 4px 0 rgba(0,0,0,0.35);
   position: relative;
+  white-space: nowrap;
 }
 
 .garage-btn {
@@ -560,6 +566,10 @@ button:active {
 
 .zukan-btn {
   background: linear-gradient(135deg, #00b0ff, #536dfe);
+}
+
+.badges-btn {
+  background: linear-gradient(135deg, #00bfa5, #2e7d32);
 }
 
 .notify-dot {
@@ -1243,6 +1253,19 @@ button:active {
   color: #141829;
 }
 
+.zquiz-launch-btn {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff4081, #ff9100);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1.5px solid #ffd600;
+  margin-left: auto;
+}
+
 .zukan-grid {
   flex: 1;
   overflow-y: auto;
@@ -1708,9 +1731,16 @@ button:active {
     flex-direction: column;
     justify-content: center;
     text-align: center;
-    padding: 22px 18px;
-    gap: 10px;
-    min-height: 190px;
+    padding: 20px 18px;
+    gap: 9px;
+    min-height: 170px;
+  }
+  .missions-grid .mission-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    text-align: left;
+    min-height: 120px;
+    padding: 16px 26px;
   }
   .mc-icon {
     font-size: 3rem;
@@ -2088,4 +2118,258 @@ button:active {
 
 .result-card {
   box-shadow: 0 0 32px rgba(255, 214, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.65);
+}
+
+/* ==================== タイム・ランチャー時計操作パネル ==================== */
+.clock-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.clock-step-btn {
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 2px solid #80f0ff;
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.clock-step-btn:active {
+  transform: scale(0.95);
+}
+
+.clock-fire-btn {
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff9100, #ffd600);
+  border: 2px solid #ffffff;
+  font-size: 0.94rem;
+  font-weight: 900;
+  color: #161000;
+  white-space: nowrap;
+}
+
+/* ==================== ずかんクイズ ＆ スタンプ・バッジ ==================== */
+.zukan-quiz-card,
+.badges-card {
+  max-width: 460px;
+  text-align: center;
+}
+
+.zq-prog-pill {
+  align-self: center;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(0, 229, 255, 0.18);
+  border: 1.5px solid var(--cyan);
+  color: var(--yellow);
+  font-size: 0.84rem;
+  font-weight: 900;
+}
+
+.zq-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.zq-img-wrap {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  max-height: 175px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: #0a142d;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.zq-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.zq-question {
+  font-size: 1rem;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.zq-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zq-choice-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(30, 80, 170, 0.55);
+  border: 2px solid rgba(128, 240, 255, 0.45);
+  color: #ffffff;
+  font-size: 0.96rem;
+  font-weight: 900;
+}
+
+.zq-choice-btn.correct {
+  background: linear-gradient(90deg, #00c853, #00e676);
+  color: #052612;
+  border-color: #ffffff;
+}
+
+.zq-choice-btn.wrong {
+  background: rgba(255, 61, 87, 0.35);
+  border-color: #ff80ab;
+}
+
+.zq-feedback {
+  min-height: 22px;
+  font-size: 0.86rem;
+  font-weight: 900;
+}
+
+.zq-feedback.ok {
+  color: #69f0ae;
+}
+
+.zq-feedback.hint {
+  color: #ffd54f;
+}
+
+.zq-done {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 4px;
+}
+
+.zq-done-title {
+  font-size: 1.3rem;
+  color: var(--yellow);
+}
+
+.zq-done-reward {
+  font-size: 0.92rem;
+  color: #e3f2fd;
+  line-height: 1.5;
+}
+
+.badges-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.stamps-panel {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1.5px solid rgba(255, 214, 0, 0.45);
+  border-radius: 16px;
+  padding: 10px;
+}
+
+.stamps-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: var(--yellow);
+  margin-bottom: 8px;
+}
+
+.stamps-head small {
+  color: #b9f6ca;
+  font-size: 0.72rem;
+}
+
+.stamps-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.stamp-slot {
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: #90caf9;
+}
+
+.stamp-slot.done {
+  background: linear-gradient(135deg, #ff9100, #ffd600);
+  border: 2px solid #ffffff;
+  color: #211000;
+  font-size: 1.05rem;
+}
+
+.badges-section-label {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: var(--cyan);
+}
+
+.badges-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.badge-tile {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.52;
+}
+
+.badge-tile.earned {
+  opacity: 1;
+  background: rgba(0, 229, 255, 0.16);
+  border-color: var(--yellow);
+  box-shadow: 0 0 10px rgba(255, 214, 0, 0.28);
+}
+
+.badge-tile-icon {
+  font-size: 1.6rem;
+  flex-shrink: 0;
+}
+
+.badge-tile-title {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--yellow);
+}
+
+.badge-tile-desc {
+  font-size: 0.66rem;
+  color: var(--text-soft);
+  line-height: 1.3;
 }

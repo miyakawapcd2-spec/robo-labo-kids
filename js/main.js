@@ -413,6 +413,24 @@
         this.returnToHome();
       });
 
+      const badgesBtn = document.getElementById('btnOpenBadges');
+      if (badgesBtn) {
+        badgesBtn.addEventListener('click', () => {
+          window.RoboAudio.snap();
+          this.openBadgesModal();
+        });
+      }
+      ['btnBadgesClose', 'btnBadgesCloseBottom'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('click', () => {
+            window.RoboAudio.tap();
+            const m = document.getElementById('modal-badges');
+            if (m) m.classList.add('hidden');
+          });
+        }
+      });
+
       // リザルトモーダル
       document.getElementById('btnResultNext').addEventListener('click', () => {
         window.RoboAudio.snap();
@@ -511,6 +529,10 @@
           document.getElementById('descLogic').textContent = 'ゆびで みちを かいて カギと ゴールへ！';
           document.getElementById('tagWord').textContent = 'ひらがな・ことば';
           document.getElementById('descWord').textContent = 'えを みて ひらがなを えらんで ビーム！';
+          const tc4 = document.getElementById('tagClock');
+          const dc4 = document.getElementById('descClock');
+          if (tc4) tc4.textContent = 'とけい・なんじ';
+          if (dc4) dc4.textContent = 'とけいの はりを よんで ロケット はっしゃ！';
           if (!silent) window.RoboVoice.speak('4さい モード！すきな ゲームを えらんでね！', { priority: 'ui', interrupt: true });
         } else {
           document.getElementById('tagMath').textContent = '10づくり・けいさん';
@@ -521,6 +543,10 @@
           document.getElementById('descLogic').textContent = 'コマンドと くりかえしで ローバーを うごかそう！';
           document.getElementById('tagWord').textContent = 'かんじ・よみかた';
           document.getElementById('descWord').textContent = 'かんじの よみかたや かたちを クリアしよう！';
+          const tc7 = document.getElementById('tagClock');
+          const dc7 = document.getElementById('descClock');
+          if (tc7) tc7.textContent = 'とけい・じかんけいさん';
+          if (dc7) dc7.textContent = '5ふんきざみや じかんけいさんで はっしゃ！';
           if (!silent) window.RoboVoice.speak('7さい モード！ひらめきミッションに ちょうせんだ！', { priority: 'ui', interrupt: true });
         }
         this.refreshHomeBadges();
@@ -537,6 +563,8 @@
       document.getElementById('lvBadgeLogic').textContent = `Lv.${window.AdaptiveAI.getSkill(ageKey, 'logic').level}`;
       const lvWord = document.getElementById('lvBadgeWord');
       if (lvWord) lvWord.textContent = `Lv.${window.AdaptiveAI.getSkill(ageKey, 'word').level}`;
+      const lvClock = document.getElementById('lvBadgeClock');
+      if (lvClock) lvClock.textContent = `Lv.${window.AdaptiveAI.getSkill(ageKey, 'clock').level}`;
 
       const canGacha = st.stars >= 5 && window.AdaptiveAI.getLockedPartsPool().length > 0;
       document.getElementById('gachaNotifyBadge').classList.toggle('hidden', !canGacha);
@@ -566,21 +594,72 @@
     },
 
     showResultModal(summary) {
+      const daily = window.AdaptiveAI.recordDailyClear();
+      const newBadges = window.AdaptiveAI.evaluateBadges();
       this.refreshHomeBadges();
       const comments = {
         math:  'かずと けいさんの パワーが ぐんぐん アップしたよ！',
         shape: 'かたちと しくみを みぬく エンジニアの ひらめきだね！',
         logic: 'じゅんばんを かんがえる プログラミングの てんさいだ！',
         word:  'ひらがなと かんじの ことばパワーが グングン アップしたよ！',
+        clock: 'とけいと じかんの マスター！ロケットはっしゃ だいせいこう！',
         coop:  'ふたりの きょうだいパワーで うちゅうの へいわを まもったぞ！'
       };
       document.getElementById('resultTitle').textContent =
         summary.gameType === 'coop' ? '🌟 きょうだい だいしょうり！！ 🌟' : '🎉 ステージ クリア！！ 🎉';
       document.getElementById('resultStarsRow').textContent = '⭐'.repeat(Math.min(5, summary.starsEarned));
       document.getElementById('resultComment').textContent = comments[summary.gameType] || comments.math;
+      let extraMsg = '';
+      if (daily && daily.isNewToday) {
+        extraMsg += ' / 📅 きょうの スタンプ +⭐3！';
+      }
+      if (newBadges && newBadges.length > 0) {
+        extraMsg += ` / 🎖️ バッジ: ${newBadges.map((b) => b.emoji + b.title).join(' ')}`;
+      }
       document.getElementById('resultRewardBox').textContent =
-        `ごほうび スター +${summary.starsEarned}こ ゲット！（ぜんぶで ⭐${window.AdaptiveAI.state.stars}こ）`;
+        `ごほうび スター +${summary.starsEarned}こ ゲット！（ぜんぶで ⭐${window.AdaptiveAI.state.stars}こ）${extraMsg}`;
       document.getElementById('modal-result').classList.remove('hidden');
+    },
+
+    openBadgesModal() {
+      const st = window.AdaptiveAI.state;
+      const stamps = Array.isArray(st.dailyStamps) ? st.dailyStamps : [];
+      const countEl = document.getElementById('dailyStampCountLabel');
+      if (countEl) countEl.textContent = String(stamps.length);
+
+      const stampsRow = document.getElementById('dailyStampsRow');
+      if (stampsRow) {
+        stampsRow.innerHTML = '';
+        for (let i = 0; i < 7; i++) {
+          const filled = i < stamps.length;
+          const div = document.createElement('div');
+          div.className = 'stamp-slot' + (filled ? ' done' : '');
+          div.textContent = filled ? '⭐' : `${i + 1}`;
+          stampsRow.appendChild(div);
+        }
+      }
+
+      window.AdaptiveAI.evaluateBadges();
+      const earnedIds = Array.isArray(st.badges) ? st.badges : [];
+      const grid = document.getElementById('badgesCollectionGrid');
+      if (grid) {
+        grid.innerHTML = '';
+        window.AdaptiveAI.getBadgeDefs().forEach((def) => {
+          const ok = earnedIds.includes(def.id);
+          const card = document.createElement('div');
+          card.className = 'badge-tile' + (ok ? ' earned' : '');
+          card.innerHTML = `
+            <div class="badge-tile-icon">${ok ? def.emoji : '🔒'}</div>
+            <div>
+              <div class="badge-tile-title">${def.title}</div>
+              <div class="badge-tile-desc">${def.desc}</div>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      }
+      const modal = document.getElementById('modal-badges');
+      if (modal) modal.classList.remove('hidden');
     },
 
     openParentModal() {
@@ -605,10 +684,12 @@
         { label: '🐣 4さい かたち',   sk: s4.shape },
         { label: '🐣 4さい めいろ',   sk: s4.logic },
         { label: '🐣 4さい ひらがな', sk: s4.word },
+        { label: '🐣 4さい とけい',   sk: s4.clock },
         { label: '🚀 7さい けいさん', sk: s7.math },
         { label: '🚀 7さい はぐるま', sk: s7.shape },
         { label: '🚀 7さい ろんり',   sk: s7.logic },
-        { label: '🚀 7さい かんじ',   sk: s7.word }
+        { label: '🚀 7さい かんじ',   sk: s7.word },
+        { label: '🚀 7さい とけい',   sk: s7.clock }
       ];
       rep.innerHTML = rows.map((r) => {
         const pct = Math.min(100, Math.round((r.sk.level / 8) * 100));

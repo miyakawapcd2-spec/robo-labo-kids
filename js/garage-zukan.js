@@ -629,10 +629,10 @@
   };
 
   /* =========================================================================
-   * ZukanManager: 恐竜・宇宙・のりもの・科学のひみつ 全21ページ動く大図鑑
+   * ZukanManager: 恐竜・宇宙・のりもの・科学のひみつ 全24ページ動く大図鑑＋クイズ
    * ========================================================================= */
   const ZUKAN_ITEMS = [
-    // 🦖 きょうりゅう (6)
+    // 🦖 きょうりゅう (8)
     {
       id: 'trex', cat: 'dino', catName: 'きょうりゅう', icon: '🦖',
       title: 'ティラノサウルス',
@@ -693,7 +693,21 @@
       speechDesc: 'せなかに ヨットの 帆のような おおきな ヒレが ある きょうりゅう！川や みずうみを すいすい およいで 巨大魚を つかまえたよ。',
       speechFact: '💡 ひらめき豆知識：ティラノサウルスよりも からだの 長さが ながく、全長15メートルほど あったよ！'
     },
-    // 🚀 うちゅう・のりもの (7)
+    {
+      id: 'ankylo', cat: 'dino', catName: 'きょうりゅう', icon: '🛡️',
+      title: 'アンキロサウルス',
+      sub: 'よろいの からだと ハンマーの しっぽ',
+      desc: 'せなかが かたい よろいと トゲで まもられた ぼうぎょの てんさい！しっぽの さきには おおきな ほねの ハンマーが ついているよ。',
+      fact: '💡 ひらめき まめちしき：しっぽの ハンマーを ふりまわして、ティラノサウルスから みを まもっていたと いわれているよ！'
+    },
+    {
+      id: 'mosa', cat: 'dino', catName: 'きょうりゅう', icon: '🌊',
+      title: 'モササウルス',
+      sub: 'うみの おうじゃ！きょだい はちゅうるい',
+      desc: 'おおむかしの うみに すんでいた ちょうきょだいな はちゅうるい！ヒレと おおきな しっぽで すいすい およいで いたよ。',
+      fact: '💡 ひらめき まめちしき：からだの ながさは 15メートル いじょう！うみの なかでは だれにも まけない チャンピオンだったよ！'
+    },
+    // 🚀 うちゅう・のりもの (8)
     {
       id: 'rocket', cat: 'space', catName: 'うちゅう・のりもの', icon: '🚀',
       title: 'スペースロケット',
@@ -757,6 +771,13 @@
       sub: 'あかい ほしを はしる ロボットカー',
       desc: 'ちきゅうから とおく はなれた かせいの でこぼこみちを 6つの タイヤで はしり、いしや すなを しらべる かしこい ロボットカーだよ！',
       fact: '💡 ひらめき まめちしき：カメラの め や ロボットアームで、むかし かせいに みずが あった しょうこを さがしているよ！'
+    },
+    {
+      id: 'submarine', cat: 'space', catName: 'うちゅう・のりもの', icon: '🚤',
+      title: 'しんかい せんすいかん',
+      sub: 'まっくらな ふかい うみを たんけん！',
+      desc: 'たいようの ひかりも とどかない ふかい うみの そこへ もぐる とくべつな のりもの！あかるい ライトで ふしぎな いきものを みつけるよ。',
+      fact: '💡 ひらめき まめちしき：ふかい うみは みずの おす ちからが ものすごいから、とっても じょうぶな チタンの カプセルで できているよ！'
     },
     // ⚙️ かがくのひみつ (8)
     {
@@ -839,6 +860,8 @@
     brachio: 'img/zukan_brachio.webp',
     stego: 'img/zukan_stego.webp',
     spino: 'img/zukan_spino.webp',
+    ankylo: 'img/zukan_ankylo.webp',
+    mosa: 'img/zukan_mosa.webp',
     rocket: 'img/zukan_rocket.webp',
     blackhole: 'img/zukan_blackhole.webp',
     solar: 'img/zukan_solar.webp',
@@ -846,6 +869,7 @@
     firetruck: 'img/zukan_firetruck.webp',
     iss: 'img/zukan_iss.webp',
     rover: 'img/zukan_rover.webp',
+    submarine: 'img/zukan_submarine.webp',
     gear: 'img/zukan_gear.webp',
     magnet: 'img/zukan_magnet.webp',
     elec: 'img/zukan_elec.webp',
@@ -855,6 +879,33 @@
     aurora: 'img/zukan_aurora.webp',
     solarpower: 'img/zukan_solarpower.webp'
   };
+
+  const ZUKAN_QUIZ_BANK = [
+    { id: 'trex',       q: 'ティラノサウルスの バナナみたいな ふとい はは なんぼんくらい？', choices: ['やく 10ぽん', 'やく 60ほん', 'やく 300ほん'], ansIdx: 1, hint: 'ずかんの まめちしきを おもいだそう！' },
+    { id: 'tricera',    q: '「トリケラトプス」という なまえの いみは どれかな？', choices: ['3ぼんの ツノがある かお', 'ながい くび', 'みずべの ハンター'], ansIdx: 0, hint: 'あたまに 3ぼんの ながい ツノが あるよ！' },
+    { id: 'ptera',      q: 'プテラノドンは じつは なにの なかまかな？', choices: ['そらとぶ よくりゅう', 'うみの さかな', 'くさしょく きょうりゅう'], ansIdx: 0, hint: 'グライダーのように うみの うえを とんだよ！' },
+    { id: 'brachio',    q: 'ブラキオサウルスは マンションの なんかいだて くらいの たかさ？', choices: ['1かいだて', '4かいだて', '20かいだて'], ansIdx: 1, hint: 'ながい くびで たかい きの はっぱを たべたよ！' },
+    { id: 'stego',      q: 'ステゴサウルスの しっぽの さきに ついている トゲは なんぼん？', choices: ['1ぽん', '4ほん', '10ぽん'], ansIdx: 1, hint: 'するどい スパイクの かずを おもいだそう！' },
+    { id: 'spino',      q: 'スピノサウルスの せなかに ある おおきな ヒレは なにに にてる？', choices: ['ヨットの ほ', 'くるまの タイヤ', 'でんしゃの パンタグラフ'], ansIdx: 0, hint: 'かわや みずうみを すいすい およぐよ！' },
+    { id: 'ankylo',     q: 'アンキロサウルスの しっぽの さきに ついている ぶきは なに？', choices: ['ほねの ハンマー', 'ながい ツノ', 'おおきな つばさ'], ansIdx: 0, hint: 'ふりまわして てきから みを まもったよ！' },
+    { id: 'mosa',       q: 'モササウルスは おおむかし どこに すんでいた いきもの？', choices: ['うみの なか', 'かざんの なか', 'くもの うえ'], ansIdx: 0, hint: 'ヒレと おおきな しっぽで すいすい およいだよ！' },
+    { id: 'rocket',     q: 'スペースロケットが うちゅうへ とびだす スピードは 1びょうに どれくらい？', choices: ['やく 80メートル', 'やく 8キロメートル', 'やく 1センチ'], ansIdx: 1, hint: 'しんかんせんより ずっと はやいよ！' },
+    { id: 'blackhole',  q: 'ブラックホールの すぐ ちかくでは、じかんは どうなる？', choices: ['ゆっくりに なる', 'きゅうに はやくなる', 'うしろに もどる'], ansIdx: 0, hint: 'とてつもない じゅうりょくの せいだね！' },
+    { id: 'solar',      q: 'たいようの まわりを まわっている わくせいは ぜんぶで いくつ？', choices: ['4つ', '8つ', '20こ'], ansIdx: 1, hint: '「すい・きん・ち・か・もく・ど・てん・かい」をかぞえてみよう！' },
+    { id: 'shinkansen', q: 'はやぶさごうの ながーい はなは、どの とりを ヒントに した？', choices: ['カワセミ', 'スズメ', 'ペンギン'], ansIdx: 0, hint: 'みずへ とびこむ とりの くちばしだよ！' },
+    { id: 'firetruck',  q: 'はしご しょうぼうしゃの はしごは ビルの なんかい くらいまで とどく？', choices: ['2〜3かい', '10〜15かい', '100かい'], ansIdx: 1, hint: '30〜50メートルの たかさまで ぐんぐん のびるよ！' },
+    { id: 'iss',        q: 'うちゅうステーションでは、あさひが 1にちに なんかい みられる？', choices: ['1かい', '5かい', '16かい'], ansIdx: 2, hint: 'ちきゅうの まわりを 1にちに 16かいも まわるからだよ！' },
+    { id: 'rover',      q: 'かせい たんさしゃは いくつ の タイヤで あかい ほしを はしる？', choices: ['2つ', '4つ', '6つ'], ansIdx: 2, hint: 'でこぼこみちでも へっちゃらな かずだよ！' },
+    { id: 'submarine',  q: 'しんかい せんすいかんの カプセルは どの きんぞくで できている？', choices: ['じょうぶな チタン', 'やわらかい ねんど', 'あつい かみ'], ansIdx: 0, hint: 'みずの おす ちからに まけない とくべつな きんぞくだよ！' },
+    { id: 'gear',       q: 'ちいさい ギアで おおきい ギアを まわすと どうなる？', choices: ['すごく かるく まわる（パワー だい！）', 'うごかなくなる', 'おとが きえる'], ansIdx: 0, hint: 'ゆっくりになる かわりに すごい パワーが でるよ！' },,
+    { id: 'magnet',     q: 'じしゃくの あかい Nきょくと あおい Sきょくを ちかづけると？', choices: ['なかよく くっつく', 'とおくへ にげる', 'なにも おきない'], ansIdx: 0, hint: 'ちがう きょく どうしは ひかれあうよ！' },
+    { id: 'elec',       q: 'カミナリが ピカッと ひかってから ゴロゴロきこえるのは なぜ？', choices: ['ひかりの ほうが ずっと はやいから', 'くもが ねているから', 'あめが おもいから'], ansIdx: 0, hint: 'ひかり と おとの スピードを くらべてみよう！' },
+    { id: 'rainbow',    q: 'あめあがりの そらで にじを みつける コツは？', choices: ['たいようを せなかに して みる', 'たいようを まっすぐ みる', 'じめんを みる'], ansIdx: 0, hint: 'たいようの ひかりが あまつぶに あたって はねかえるよ！' },
+    { id: 'airobo',     q: 'AI（じんこうちのう）は なにを して かしこくなる？', choices: ['たくさんの けいけんから べんきょう', 'ねてばかり いる', 'みずを のむ'], ansIdx: 0, hint: 'じぶんで まなんで かしこくなる プログラムだよ！' },
+    { id: 'volcano',    q: 'ちきゅうの なかの あつい マグマの おんどは どれくらい？', choices: ['30ど くらい', '100ど くらい', '1000ど いじょう'], ansIdx: 2, hint: 'いわも ドロドロに とける あつさだよ！' },
+    { id: 'aurora',     q: 'オーロラの ひかりは なにと ちきゅうの くうきが ぶつかって ひかる？', choices: ['たいようから とんでくる つぶ', 'うみの さかな', 'おつきさまの いし'], ansIdx: 0, hint: 'うちゅうから とどく エネルギーだよ！' },
+    { id: 'solarpower', q: 'たいようでんちは うちゅうステーションの なにに つかわれている？', choices: ['うごく パワーを つくる', 'まどを ふく', 'ごはんを ひやす'], ansIdx: 0, hint: 'おひさまの ひかりで でんきを つくるよ！' }
+  ];
 
   const ZukanManager = {
     currentCat: 'all',
@@ -908,6 +959,127 @@
       document.getElementById('btnZdClose').addEventListener('click', () => {
         this.closeDetail();
       });
+
+      const qzStart = document.getElementById('btnStartZukanQuiz');
+      if (qzStart) qzStart.addEventListener('click', () => this.startQuiz());
+      const qzClose = document.getElementById('btnZukanQuizClose');
+      if (qzClose) qzClose.addEventListener('click', () => this.closeQuiz());
+      const qzFinish = document.getElementById('btnZukanQuizFinish');
+      if (qzFinish) qzFinish.addEventListener('click', () => this.closeQuiz());
+    },
+
+    quizBank: ZUKAN_QUIZ_BANK,
+    quizState: null,
+
+    startQuiz() {
+      window.RoboAudio.snap();
+      const pool = ZUKAN_QUIZ_BANK.slice();
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      this.quizState = {
+        questions: pool.slice(0, 5),
+        idx: 0,
+        starsEarned: 0,
+        locked: false
+      };
+      const modal = document.getElementById('modal-zukan-quiz');
+      if (modal) modal.classList.remove('hidden');
+      this.renderQuizQuestion();
+    },
+
+    renderQuizQuestion() {
+      const qs = this.quizState;
+      if (!qs) return;
+      const body = document.getElementById('zukanQuizBody');
+      const done = document.getElementById('zukanQuizDone');
+      const prog = document.getElementById('zukanQuizProg');
+      if (qs.idx >= qs.questions.length) {
+        if (body) body.classList.add('hidden');
+        if (done) done.classList.remove('hidden');
+        if (prog) prog.textContent = 'ぜんもん クリア！';
+        qs.starsEarned += 2;
+        window.AdaptiveAI.addStars(2);
+        window.AdaptiveAI.state.zukanQuizClears = (window.AdaptiveAI.state.zukanQuizClears || 0) + 1;
+        const daily = window.AdaptiveAI.recordDailyClear();
+        const badges = window.AdaptiveAI.evaluateBadges();
+        window.RoboAudio.stageClear();
+        window.RoboVoice.speak('おめでとう！きみは ずかん はかせだ！', { priority: 'praise', interrupt: true });
+        const rw = document.getElementById('zukanQuizReward');
+        if (rw) {
+          let extra = '';
+          if (daily.isNewToday) extra += ' / きょうの スタンプ +⭐3！';
+          if (badges.length > 0) extra += ` / バッジゲット: ${badges.map((b) => `${b.emoji}${b.title}`).join(' ')}`;
+          rw.textContent = `ごほうび スター +${qs.starsEarned}こ！（ぜんぶで ⭐${window.AdaptiveAI.state.stars}こ）${extra}`;
+        }
+        if (window.AppMain) window.AppMain.refreshHomeBadges();
+        return;
+      }
+
+      if (body) body.classList.remove('hidden');
+      if (done) done.classList.add('hidden');
+      const cur = qs.questions[qs.idx];
+      if (prog) prog.textContent = `だい ${qs.idx + 1} / ${qs.questions.length} もん`;
+      const imgEl = document.getElementById('zukanQuizImg');
+      if (imgEl) imgEl.src = ZUKAN_IMG_MAP[cur.id] || '';
+      const qEl = document.getElementById('zukanQuizQ');
+      if (qEl) qEl.textContent = cur.q;
+      const fbEl = document.getElementById('zukanQuizFeedback');
+      if (fbEl) {
+        fbEl.textContent = '';
+        fbEl.className = 'zq-feedback';
+      }
+      window.RoboVoice.speak(cur.q, { priority: 'prompt', interrupt: true });
+
+      const chWrap = document.getElementById('zukanQuizChoices');
+      if (!chWrap) return;
+      chWrap.innerHTML = '';
+      cur.choices.forEach((txt, cIdx) => {
+        const btn = document.createElement('button');
+        btn.className = 'zq-choice-btn';
+        btn.textContent = txt;
+        btn.addEventListener('click', () => {
+          if (qs.locked) return;
+          if (cIdx === cur.ansIdx) {
+            qs.locked = true;
+            btn.classList.add('correct');
+            qs.starsEarned += 1;
+            window.AdaptiveAI.addStars(1);
+            if (window.AppMain) window.AppMain.refreshHomeBadges();
+            window.RoboAudio.correct();
+            if (fbEl) {
+              fbEl.textContent = '🎉 せいかい！ ⭐+1';
+              fbEl.className = 'zq-feedback ok';
+            }
+            window.RoboVoice.speak('せいかい！すごいね！', { priority: 'praise', interrupt: true });
+            setTimeout(() => {
+              if (this.quizState !== qs) return;
+              qs.idx++;
+              qs.locked = false;
+              this.renderQuizQuestion();
+            }, 850);
+          } else {
+            btn.classList.add('wrong');
+            window.RoboAudio.gentleHint();
+            if (fbEl) {
+              fbEl.textContent = `💡 ヒント：${cur.hint}`;
+              fbEl.className = 'zq-feedback hint';
+            }
+            window.RoboVoice.speak(cur.hint, { priority: 'ui', interrupt: true });
+          }
+        });
+        chWrap.appendChild(btn);
+      });
+    },
+
+    closeQuiz() {
+      window.RoboAudio.tap();
+      window.RoboVoice.stop();
+      this.quizState = null;
+      const modal = document.getElementById('modal-zukan-quiz');
+      if (modal) modal.classList.add('hidden');
+      if (window.AppMain) window.AppMain.refreshHomeBadges();
     },
 
     open() {

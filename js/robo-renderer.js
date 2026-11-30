@@ -9,12 +9,16 @@
     boss_0: './img/boss_0.webp',
     boss_1: './img/boss_1.webp',
     boss_2: './img/boss_2.webp',
+    boss_3: './img/boss_3.webp',
+    boss_4: './img/boss_4.webp',
     zukan_trex: './img/zukan_trex.webp',
     zukan_tricera: './img/zukan_tricera.webp',
     zukan_ptera: './img/zukan_ptera.webp',
     zukan_brachio: './img/zukan_brachio.webp',
     zukan_stego: './img/zukan_stego.webp',
     zukan_spino: './img/zukan_spino.webp',
+    zukan_ankylo: './img/zukan_ankylo.webp',
+    zukan_mosa: './img/zukan_mosa.webp',
     zukan_rocket: './img/zukan_rocket.webp',
     zukan_blackhole: './img/zukan_blackhole.webp',
     zukan_solar: './img/zukan_solar.webp',
@@ -22,6 +26,7 @@
     zukan_firetruck: './img/zukan_firetruck.webp',
     zukan_iss: './img/zukan_iss.webp',
     zukan_rover: './img/zukan_rover.webp',
+    zukan_submarine: './img/zukan_submarine.webp',
     zukan_gear: './img/zukan_gear.webp',
     zukan_magnet: './img/zukan_magnet.webp',
     zukan_elec: './img/zukan_elec.webp',
@@ -2043,15 +2048,22 @@
     ctx.translate(cx, cy + Math.sin(t * 2.6) * 5);
     ctx.scale(scale, scale);
 
-    const kind = bossIndex % 3;
+    const kind = bossIndex % 5;
     const bossImg = RoboAssets.getImage('boss_' + kind);
     if (bossImg) {
       const breath = 1 + Math.sin(t * 3.1) * 0.03;
       const w = 152 * breath;
       const h = 152 * breath;
       // 背後オーラ
+      const auraColors = [
+        'rgba(186,104,200,0.45)',
+        'rgba(255,145,0,0.45)',
+        'rgba(0,229,255,0.45)',
+        'rgba(100,181,246,0.48)',
+        'rgba(234,128,252,0.48)'
+      ];
       const aura = ctx.createRadialGradient(0, 0, 14, 0, 0, 78);
-      aura.addColorStop(0, kind === 0 ? 'rgba(186,104,200,0.45)' : kind === 1 ? 'rgba(255,145,0,0.45)' : 'rgba(0,229,255,0.45)');
+      aura.addColorStop(0, auraColors[kind] || auraColors[0]);
       aura.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
@@ -2059,7 +2071,7 @@
       ctx.fill();
 
       ctx.drawImage(bossImg, -w / 2, -h / 2, w, h);
-    } else if (kind === 0) {
+    } else if ((kind % 3) === 0) {
       // メカギドラ（三つ首スペースドラゴン）
       ctx.fillStyle = '#7b1fa2';
       ctx.strokeStyle = '#ffd600';
@@ -2100,7 +2112,7 @@
         ctx.arc(nx + 5, ny - 2, 3.2, 0, Math.PI * 2);
         ctx.fill();
       });
-    } else if (kind === 1) {
+    } else if ((kind % 3) === 1) {
       // マグマクリスタルゴーレム
       ctx.fillStyle = '#bf360c';
       ctx.strokeStyle = '#ffab00';
