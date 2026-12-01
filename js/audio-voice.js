@@ -386,7 +386,7 @@
 
   /* =========================================================================
    * RoboVoice: 完全オフライン対応 VOICEVOX オーディオスプライト＆優先度キューエンジン
-   * - P1 #7: 事前生成された MP3 ボイスパック (audio/pack_*.mp3) により、
+   * - P1 #7: 事前生成された MP3 チャンクパック (audio/pack_*.bin) により、
    *   PCの電源OFF・機内モード（オフラインPWA）でも本物のVOICEVOXフルボイスで再生！
    * - P1 #4: Promise完了通知＋優先度付き発話キューにより、ほめ言葉が途中で切れずに最後まで再生！
    * - P2 #16: 展開済みスプライトバッファは最大2話者LRUに制限して省メモリ動作！
@@ -767,11 +767,167 @@
       return false;
     },
 
+    _resolveNumberTokens(num, clips, suffix = '') {
+      const n = Math.floor(Number(num));
+      if (!Number.isFinite(n) || n < 0 || n > 9999) return null;
+      const directKey = `${n}${suffix}`;
+      if (Array.isArray(clips[directKey])) return [clips[directKey]];
+      if (n === 0) return null;
+
+      const parts = [];
+      const thousands = Math.floor(n / 1000);
+      const hundreds = Math.floor((n % 1000) / 100) * 100;
+      const tens = Math.floor((n % 100) / 10) * 10;
+      const ones = n % 10;
+
+      if (thousands === 1) {
+        parts.push('1000');
+      } else if (thousands >= 2) {
+        parts.push(String(thousands), '1000');
+      }
+      if (hundreds > 0) parts.push(String(hundreds));
+      if (tens > 0) parts.push(String(tens));
+      if (ones > 0) parts.push(String(ones));
+      if (parts.length === 0) return null;
+
+      if (suffix) {
+        parts[parts.length - 1] = `${parts[parts.length - 1]}${suffix}`;
+      }
+      if (parts.every((k) => Array.isArray(clips[k]))) {
+        return parts.map((k) => clips[k]);
+      }
+      return null;
+    },
+
+    _resolveClockLabel(label, clips) {
+      const parts = String(label || '').trim().split(/\s+/).filter(Boolean);
+      if (parts.length === 0) return null;
+      if (parts.every((k) => Array.isArray(clips[k]))) {
+        return parts.map((k) => clips[k]);
+      }
+      return null;
+    },
+
+    _resolveKeys(keys, clips) {
+      if (!keys || keys.length === 0) return null;
+      if (keys.every((k) => Array.isArray(clips[k]))) {
+        return keys.map((k) => clips[k]);
+      }
+      return null;
+    },
+
     _resolvePackSegments(cleaned, clips) {
-      if (clips[cleaned]) {
+      if (Array.isArray(clips[cleaned])) {
         return [clips[cleaned]];
       }
-      // 計算式（例: "14 ひく 6 は なあに？" や "しかく たす 5 は 12"）の単語トークン連結解決
+
+      // A. 4歳ことば（例: "りんご！ 1ばんめの もじは どれかな？" / "ひともじずつ じゅんばんに タッチしよう！"）
+      let m = cleaned.match(/^([^\s！]+！)\s+(.+)$/);
+      if (m) {
+        const segs = this._resolveKeys([m[1], m[2]], clips);
+        if (segs) return segs;
+      }
+
+      // B. 時計あわせ問題（clock_set）
+      m = cleaned.match(/^とけいの はりを (.+) に あわせて、はっしゃボタンを おそう！$/);
+      if (m) {
+        const timeSegs = this._resolveClockLabel(m[1], clips);
+        const head = clips['とけいの はりを'];
+        const tail = clips['に あわせて、はっしゃボタンを おそう！'];
+        if (timeSegs && head && tail) return [head, ...timeSegs, tail];
+      }
+
+      // C. 時計あわせヒント
+      m = cleaned.match(/^もうすこし！もくひょうは (.+) だよ！$/);
+      if (m) {
+        const timeSegs = this._resolveClockLabel(m[1], clips);
+        const head = clips['もうすこし！もくひょうは'];
+        const tail = clips['だよ！'];
+        if (timeSegs && head && tail) return [head, ...timeSegs, tail];
+      }
+
+      // D. 7歳時計けいさん（calc_7）
+      m = cleaned.match(/^いま (.+) です。あと (\d+(?:ふん|ぷん)) たつと なんじに なるかな？$/);
+      if (m) {
+        const timeSegs = this._resolveClockLabel(m[1], clips);
+        const head = clips['いま'];
+        const mid = clips['です。あと'];
+        const delta = clips[m[2]];
+        const tail = clips['たつと なんじに なるかな？'];
+        if (timeSegs && head && mid && delta && tail) {
+          return [head, ...timeSegs, mid, delta, tail];
+        }
+      }
+
+      // E. 4歳おかいもの支払い
+      m = cleaned.match(/^(.+) は (\d+)えん だよ！おかねを えらんで はらうボタンを おそう！$/);
+      if (m) {
+        const item = clips[m[1]];
+        const ha = clips['は'];
+        const priceSegs = this._resolveNumberTokens(Number(m[2]), clips, 'えん');
+        const tail = clips['だよ！おかねを えらんで はらうボタンを おそう！'];
+        if (item && ha && priceSegs && tail) {
+          return [item, ha, ...priceSegs, tail];
+        }
+      }
+
+      // F. 7歳おつり問題
+      m = cleaned.match(/^(\d+)えんの ものに (\d+)えん だしたときの おつりは いくらかな？$/);
+      if (m) {
+        const p1 = this._resolveNumberTokens(Number(m[1]), clips, 'えん');
+        const mid = clips['の ものに'];
+        const p2 = this._resolveNumberTokens(Number(m[2]), clips, 'えん');
+        const tail = clips['だしたときの おつりは いくらかな？'];
+        if (p1 && mid && p2 && tail) {
+          return [...p1, mid, ...p2, tail];
+        }
+      }
+
+      // G. 7歳ぴったり支払い
+      m = cleaned.match(/^ぜんぶで (\d+)えん に なるように コインを いれて はらおう！$/);
+      if (m) {
+        const head = clips['ぜんぶで'];
+        const priceSegs = this._resolveNumberTokens(Number(m[1]), clips, 'えん');
+        const tail = clips['に なるように コインを いれて はらおう！'];
+        if (head && priceSegs && tail) {
+          return [head, ...priceSegs, tail];
+        }
+      }
+
+      // H. 支払い不足ヒント
+      m = cleaned.match(/^あと (\d+)えん たりないよ！$/);
+      if (m) {
+        const head = clips['あと'];
+        const priceSegs = this._resolveNumberTokens(Number(m[1]), clips, 'えん');
+        const tail = clips['たりないよ！'];
+        if (head && priceSegs && tail) {
+          return [head, ...priceSegs, tail];
+        }
+      }
+
+      // I. 支払い超過ヒント
+      m = cleaned.match(/^(\d+)えん おおいよ！もどすで へらそう！$/);
+      if (m) {
+        const priceSegs = this._resolveNumberTokens(Number(m[1]), clips, 'えん');
+        const tail = clips['おおいよ！もどすで へらそう！'];
+        if (priceSegs && tail) {
+          return [...priceSegs, tail];
+        }
+      }
+
+      // J. おつりヒント
+      m = cleaned.match(/^(\d+) から (\d+) を ひいてみよう！$/);
+      if (m) {
+        const p1 = this._resolveNumberTokens(Number(m[1]), clips, '');
+        const mid = clips['から'];
+        const p2 = this._resolveNumberTokens(Number(m[2]), clips, '');
+        const tail = clips['を ひいてみよう！'];
+        if (p1 && mid && p2 && tail) {
+          return [...p1, mid, ...p2, tail];
+        }
+      }
+
+      // K. 計算式（例: "14 ひく 6 は なあに？" や "しかく たす 5 は 12"）等の単語トークン連結解決
       const tokens = cleaned.split(' ').filter(Boolean);
       if (tokens.length >= 2) {
         // 末尾が ["は", "なあに？"] の場合は自然な1フレーズ "は なあに？" を優先使用
@@ -783,8 +939,22 @@
           }
           merged.push(tokens[i]);
         }
-        if (merged.every((tk) => Array.isArray(clips[tk]))) {
-          return merged.map((tk) => clips[tk]);
+        const out = [];
+        let allOk = true;
+        for (const tk of merged) {
+          if (Array.isArray(clips[tk])) {
+            out.push(clips[tk]);
+          } else if (/^\d+$/.test(tk)) {
+            const numSegs = this._resolveNumberTokens(Number(tk), clips, '');
+            if (numSegs) out.push(...numSegs);
+            else { allOk = false; break; }
+          } else {
+            allOk = false;
+            break;
+          }
+        }
+        if (allOk && out.length > 0) {
+          return out;
         }
       }
       return null;

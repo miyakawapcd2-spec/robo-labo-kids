@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robo-labo-kids-v20-v19-bugfixes';
+const CACHE_NAME = 'robo-labo-kids-v21-voicepack-full';
 const CORE_ASSETS = [
   './',
   './index.html',
