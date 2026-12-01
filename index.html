@@ -71,6 +71,17 @@
           </button>
         </div>
 
+        <!-- わくせい たんけんマップ バナー -->
+        <button class="planet-map-strip" id="btnOpenPlanetMap">
+          <span class="pm-emoji" id="planetStripEmoji">🌍</span>
+          <span class="pm-info">
+            <span class="pm-title" id="planetStripTitle">わくせい たんけん：ちきゅう きち</span>
+            <span class="pm-dots" id="planetStripDots"></span>
+          </span>
+          <span class="pm-badge hidden" id="planetTreasureDot">🎁 たから！</span>
+          <span class="pm-arrow">🗺️ マップ ▶</span>
+        </button>
+
         <!-- ソロ知育ミッション一覧（4さい / 7さい表示時） -->
         <div id="soloMissionsPanel" class="missions-grid">
           <button class="mission-card card-math" data-game="math" id="cardMath">
@@ -121,6 +132,16 @@
               <div class="mc-desc" id="descClock">とけいを よんで ロケット はっしゃ！</div>
             </div>
             <div class="mc-lv" id="lvBadgeClock">Lv.1</div>
+          </button>
+
+          <button class="mission-card card-money" data-game="money" id="cardMoney">
+            <div class="mc-icon">🪙</div>
+            <div class="mc-body">
+              <div class="mc-tag" id="tagMoney">おかね・コイン</div>
+              <div class="mc-title">おかいもの・ステーション</div>
+              <div class="mc-desc" id="descMoney">コインを かぞえて ぴったり はらおう！</div>
+            </div>
+            <div class="mc-lv" id="lvBadgeMoney">Lv.1</div>
           </button>
         </div>
 
@@ -366,8 +387,30 @@
           </div>
 
           <div class="report-section">
-            <h4>📊 AI しゅうじゅくど レポート</h4>
+            <h4>📊 AI しゅうじゅくど レポート（＋/−でレベルちょうせい）</h4>
             <div id="parentReportContent" class="report-bars"></div>
+          </div>
+
+          <div class="sleep-config-section">
+            <h4>🌙 おやすみタイマー <span id="sleepRemainLabel" class="sleep-remain-pill">OFF</span></h4>
+            <p class="guide-note">じかんに なると ロボが おやすみして あそびすぎを ふせぎます。</p>
+            <div class="sleep-opts-row" id="sleepTimerOpts">
+              <button class="pill-opt sleep-opt-btn active" data-sleep="0">OFF</button>
+              <button class="pill-opt sleep-opt-btn" data-sleep="10">10ふん</button>
+              <button class="pill-opt sleep-opt-btn" data-sleep="15">15ふん</button>
+              <button class="pill-opt sleep-opt-btn" data-sleep="30">30ぷん</button>
+            </div>
+          </div>
+
+          <div class="save-transfer-section">
+            <h4>💾 セーブデータ ひきつぎ・しょきか</h4>
+            <div class="save-transfer-actions">
+              <button class="btn-secondary small" id="btnExportSave">📤 コードを つくる</button>
+              <button class="btn-secondary small" id="btnImportSave">📥 コードから ふくげん</button>
+              <button class="btn-secondary small danger-hold-btn" id="btnResetSave">🗑️ 3びょうながおしで しょきか</button>
+            </div>
+            <textarea id="saveCodeBox" class="save-code-box" rows="2" placeholder="ここに ひきつぎコードを はりつけて「コードから ふくげん」をおしてください"></textarea>
+            <div id="saveTransferMsg" class="save-transfer-msg"></div>
           </div>
 
           <div class="iphone-guide-section">
@@ -435,6 +478,32 @@
           <div class="badges-grid" id="badgesCollectionGrid"></div>
         </div>
         <button class="btn-secondary" id="btnBadgesCloseBottom">とじる</button>
+      </div>
+    </div>
+
+    <!-- ==================== モーダル：わくせい たんけんマップ ==================== -->
+    <div id="modal-planet-map" class="modal-backdrop hidden">
+      <div class="modal-card planet-map-card">
+        <div class="parent-header">
+          <h3 id="planetMapTitle">🗺️ わくせい たんけんマップ</h3>
+          <button class="close-x-btn" id="btnPlanetMapClose">✕</button>
+        </div>
+        <p class="pm-sub-note">ゲームを クリアするたびに ロケットが つぎの ほしへ すすむよ！🎁を タッチして ごほうびゲット！</p>
+        <div class="planet-map-list" id="planetMapList"></div>
+        <div class="result-btn-group horizontal">
+          <button class="btn-primary" id="btnPlanetLaunchNext">🚀 つぎの ほしへ しゅつげき！</button>
+          <button class="btn-secondary" id="btnPlanetMapCloseBottom">とじる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== モーダル：おやすみタイマー発動 ==================== -->
+    <div id="modal-sleep" class="modal-backdrop sleep-backdrop hidden">
+      <div class="modal-card sleep-card">
+        <div class="sleep-moon-anim">🌙💤</div>
+        <h2 class="sleep-title">きょうの たんけんは おわり！</h2>
+        <p class="sleep-sub" id="sleepSubMsg">おやすみじかんに なったよ。また あした あそぼうね！</p>
+        <button class="btn-secondary small" id="btnSleepParentUnlock">🔒 3びょう ながおしで +15ふん えんちょう（おうちのひとよう）</button>
       </div>
     </div>
   </div>

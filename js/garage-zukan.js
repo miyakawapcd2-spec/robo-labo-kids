@@ -1018,6 +1018,7 @@
         window.AdaptiveAI.addStars(2);
         window.AdaptiveAI.state.zukanQuizClears = (window.AdaptiveAI.state.zukanQuizClears || 0) + 1;
         const daily = window.AdaptiveAI.recordDailyClear();
+        const planet = window.AdaptiveAI.advancePlanetProgress ? window.AdaptiveAI.advancePlanetProgress() : null;
         const badges = window.AdaptiveAI.evaluateBadges();
         window.RoboAudio.stageClear();
         window.RoboVoice.speak('おめでとう！きみは ずかん はかせだ！', { priority: 'praise', interrupt: true });
@@ -1025,6 +1026,7 @@
         if (rw) {
           let extra = '';
           if (daily.isNewToday) extra += ' / きょうの スタンプ +⭐3！';
+          if (planet && planet.stop) extra += ` / 🗺️ ${planet.stop.name}へ とうちゃく！`;
           if (badges.length > 0) extra += ` / バッジゲット: ${badges.map((b) => `${b.emoji}${b.title}`).join(' ')}`;
           rw.textContent = `ごほうび スター +${qs.starsEarned}こ！（ぜんぶで ⭐${window.AdaptiveAI.state.stars}こ）${extra}`;
         }

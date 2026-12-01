@@ -173,6 +173,14 @@
           st.clockR = cm.r;
           if (st.orbs) layoutClockOrbs(st.orbs, this.w, this.h, cm);
         }
+      } else if (st.kind === 'money_choice' || st.kind === 'money_change' || st.kind === 'money_pay') {
+        if (st.kind === 'money_pay') {
+          this.syncMoneyPayLayout();
+        } else {
+          const mm = getMoneyMetrics(this.w, this.h, false);
+          st.cardBox = mm.cardBox;
+          if (st.orbs) layoutMoneyOrbs(st.orbs, this.w, this.h, mm);
+        }
       }
     },
 
@@ -188,6 +196,7 @@
       this.comboCount = 0;
       this.usedWordKeys = new Set();
       this.usedClockKeys = new Set();
+      this.usedMoneyKeys = new Set();
       const comboBadge = document.getElementById('comboBadge');
       if (comboBadge) comboBadge.classList.add('hidden');
       this.onFinishCallback = onFinish;
@@ -195,7 +204,7 @@
       this.particles = new window.RoboRenderer.ParticleSystem();
 
       this.resizeCanvas();
-      const bgmKey = (gameType === 'math' || gameType === 'word') ? 'meteor' : (gameType === 'shape' || gameType === 'clock') ? 'mecha' : 'logic';
+      const bgmKey = (gameType === 'math' || gameType === 'word' || gameType === 'money') ? 'meteor' : (gameType === 'shape' || gameType === 'clock') ? 'mecha' : 'logic';
       window.RoboAudio.playBgm(bgmKey);
 
       this.nextWave();
@@ -290,6 +299,8 @@
         this.setupWordWave(sk.level);
       } else if (this.gameType === 'clock') {
         this.setupClockWave(sk.level);
+      } else if (this.gameType === 'money') {
+        this.setupMoneyWave(sk.level);
       } else {
         this.setupLogicWave(sk.level);
       }
@@ -1017,6 +1028,465 @@
       }
     },
 
+    /* =======================================================================
+     * 6. おかいもの・ステーション (MONEY: 4さい コイン・ぴったり / 7さい ぴったり・おつり)
+     * ======================================================================= */
+    setupMoneyWave(level) {
+      if (!this.usedMoneyKeys) this.usedMoneyKeys = new Set();
+
+      if (this.age === '4') {
+        if (level >= 3 && (level <= 4 || this.wave % 2 === 1)) {
+          let coinsAvail = [10];
+          let pricePool = [20, 30, 40, 50];
+          if (level === 4) {
+            coinsAvail = [100, 10];
+            pricePool = [110, 120, 130, 140];
+          } else if (level >= 5) {
+            coinsAvail = [100, 50, 10];
+            pricePool = [60, 70, 80, 90, 120, 130, 140, 160, 170, 180];
+          }
+          const unusedPrices = pricePool.filter((p) => !this.usedMoneyKeys.has(`4p:${p}`));
+          const pList = unusedPrices.length > 0 ? unusedPrices : pricePool;
+          const targetPrice = pList[Math.floor(Math.random() * pList.length)];
+          this.usedMoneyKeys.add(`4p:${targetPrice}`);
+          const item = SHOP_ITEMS[(targetPrice / 10 + this.wave) % SHOP_ITEMS.length];
+          const mm = getMoneyMetrics(this.w, this.h, true);
+          this.setPrompt(
+            `${item.name}（${targetPrice}えん）を ぴったり はらおう！`,
+            `${item.name} は ${targetPrice}えん だよ！おかねを えらんで はらうボタンを おそう！`
+          );
+          this.modeState = {
+            kind: 'money_pay',
+            items: [{ emoji: item.emoji, name: item.name, price: targetPrice }],
+            targetPrice,
+            coinsAvail,
+            paidCoins: [],
+            cardBox: mm.cardBox,
+            panelH: 0,
+            locked: false
+          };
+          this.renderMoneyControlUI();
+          return;
+        }
+
+        // 4さい コインかぞえ (money_choice)
+        let dispCoins = [];
+        let ansSum = 0;
+        if (level <= 4) {
+          const candidates = [1, 2, 3, 4, 5].filter((c) => !this.usedMoneyKeys.has(`4c:${c * 10}`));
+          const cPool = candidates.length > 0 ? candidates : [1, 2, 3, 4, 5];
+          const cnt = cPool[Math.floor(Math.random() * cPool.length)];
+          dispCoins = Array.from({ length: cnt }, () => 10);
+          ansSum = cnt * 10;
+        } else {
+          const combos = [
+            [100, 10],
+            [50, 10, 10],
+            [100, 50],
+            [100, 10, 10],
+            [50, 10, 10, 10],
+            [100, 50, 10]
+          ];
+          const avail = combos.filter((cb) => !this.usedMoneyKeys.has(`4m:${cb.reduce((a, b) => a + b, 0)}`));
+          const pick = (avail.length > 0 ? avail : combos)[Math.floor(Math.random() * (avail.length > 0 ? avail.length : combos.length))];
+          dispCoins = pick.slice();
+          ansSum = dispCoins.reduce((a, b) => a + b, 0);
+        }
+        this.usedMoneyKeys.add(`4c:${ansSum}`);
+        this.usedMoneyKeys.add(`4m:${ansSum}`);
+
+        const set = new Set([`${ansSum}えん`]);
+        const offsets = level <= 4 ? [-20, -10, 10, 20, 30] : [-50, -20, -10, 10, 20, 50];
+        let guard = 0;
+        while (set.size < 3 && guard < 60) {
+          guard++;
+          const df = offsets[Math.floor(Math.random() * offsets.length)];
+          const cand = ansSum + df;
+          if (cand >= 10 && cand <= 250) set.add(`${cand}えん`);
+        }
+        const choices = shuffleArray(Array.from(set));
+        const mm = getMoneyMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutMoneyOrbs(orbs, this.w, this.h, mm);
+
+        this.setPrompt(
+          'コインは ぜんぶで いくらかな？ ただしいものを タッチ！',
+          'ならんでいる コインを あわせて いくらになるか タッチしてね！'
+        );
+        this.modeState = {
+          kind: 'money_choice',
+          dispCoins,
+          ansSum,
+          answer: `${ansSum}えん`,
+          orbs,
+          cardBox: mm.cardBox,
+          showHint: false,
+          locked: false
+        };
+        return;
+      }
+
+      // 7さいモード: Lv1-2ぴったり支払い / Lv3-4 おつり・支払い / Lv5-8 2品合計・500円おつり
+      const isChange = level >= 3 && this.wave % 2 === 0;
+      if (isChange) {
+        const useTwo = level >= 5 && this.wave === 4;
+        let items = [];
+        let targetPrice = 0;
+        let paidVal = 100;
+        if (useTwo) {
+          const pool = SHOP_ITEMS.filter((it) => it.price7 <= 200);
+          const a = pool[Math.floor(Math.random() * pool.length)];
+          const bCandidates = pool.filter((it) => it.id !== a.id && a.price7 + it.price7 <= 450);
+          const b = bCandidates[Math.floor(Math.random() * bCandidates.length)] || pool[0];
+          items = [{ emoji: a.emoji, name: a.name, price: a.price7 }, { emoji: b.emoji, name: b.name, price: b.price7 }];
+          targetPrice = a.price7 + b.price7;
+          paidVal = 500;
+        } else {
+          const candItems = SHOP_ITEMS.filter((it) => !this.usedMoneyKeys.has(`7chg:${it.id}`));
+          const pick = (candItems.length > 0 ? candItems : SHOP_ITEMS)[Math.floor(Math.random() * (candItems.length > 0 ? candItems.length : SHOP_ITEMS.length))];
+          this.usedMoneyKeys.add(`7chg:${pick.id}`);
+          targetPrice = pick.price7;
+          items = [{ emoji: pick.emoji, name: pick.name, price: targetPrice }];
+          paidVal = level >= 5 ? 500 : (targetPrice < 100 ? 100 : targetPrice < 200 ? 200 : 500);
+        }
+        const changeAns = paidVal - targetPrice;
+        const paidCoins = paidVal === 200 ? [100, 100] : [paidVal];
+        const set = new Set([`${changeAns}えん`]);
+        const offsets = [-50, -20, -10, -5, 5, 10, 20, 50, 100];
+        let guard = 0;
+        while (set.size < 4 && guard < 80) {
+          guard++;
+          const df = offsets[Math.floor(Math.random() * offsets.length)];
+          const c = changeAns + df;
+          if (c >= 5 && c < paidVal) set.add(`${c}えん`);
+        }
+        const choices = shuffleArray(Array.from(set));
+        const mm = getMoneyMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutMoneyOrbs(orbs, this.w, this.h, mm);
+
+        const promptText = useTwo
+          ? `2つで ${targetPrice}えん！${paidVal}えん だすと おつりは いくら？`
+          : `${items[0].name}（${targetPrice}えん）に ${paidVal}えん だすと おつりは いくら？`;
+        this.setPrompt(
+          promptText,
+          `${targetPrice}えんの ものに ${paidVal}えん だしたときの おつりは いくらかな？`
+        );
+        this.modeState = {
+          kind: 'money_change',
+          items,
+          targetPrice,
+          paidVal,
+          paidCoins,
+          changeAns,
+          answer: `${changeAns}えん`,
+          orbs,
+          cardBox: mm.cardBox,
+          showHint: false,
+          locked: false
+        };
+        return;
+      }
+
+      // 7さい ぴったり支払い (money_pay)
+      const useTwoPay = level >= 5 && this.wave === 3;
+      let payItems = [];
+      let targetPrice = 0;
+      if (useTwoPay) {
+        const pPool = SHOP_ITEMS.filter((it) => it.price7 <= 170);
+        const a = pPool[Math.floor(Math.random() * pPool.length)];
+        const bList = pPool.filter((it) => it.id !== a.id && a.price7 + it.price7 <= 290);
+        const b = bList[Math.floor(Math.random() * bList.length)] || pPool[0];
+        payItems = [{ emoji: a.emoji, name: a.name, price: a.price7 }, { emoji: b.emoji, name: b.name, price: b.price7 }];
+        targetPrice = a.price7 + b.price7;
+      } else {
+        const payPrices = [45, 55, 62, 75, 85, 95, 112, 120, 135, 165, 180, 210];
+        const unused = SHOP_ITEMS.filter((it) => !this.usedMoneyKeys.has(`7pay:${it.id}`));
+        const pick = (unused.length > 0 ? unused : SHOP_ITEMS)[Math.floor(Math.random() * (unused.length > 0 ? unused.length : SHOP_ITEMS.length))];
+        this.usedMoneyKeys.add(`7pay:${pick.id}`);
+        targetPrice = pick.price7 || payPrices[this.wave % payPrices.length];
+        payItems = [{ emoji: pick.emoji, name: pick.name, price: targetPrice }];
+      }
+      const mm = getMoneyMetrics(this.w, this.h, true);
+      const pTitle = useTwoPay
+        ? `2つ あわせて（${targetPrice}えん）を ぴったり はらおう！`
+        : `${payItems[0].name}（${targetPrice}えん）を ぴったり はらおう！`;
+      this.setPrompt(
+        pTitle,
+        `ぜんぶで ${targetPrice}えん に なるように コインを いれて はらおう！`
+      );
+      this.modeState = {
+        kind: 'money_pay',
+        items: payItems,
+        targetPrice,
+        coinsAvail: [100, 50, 10, 5, 1],
+        paidCoins: [],
+        cardBox: mm.cardBox,
+        panelH: 0,
+        locked: false
+      };
+      this.renderMoneyControlUI();
+    },
+
+    syncMoneyPayLayout() {
+      const st = this.modeState;
+      if (!st || st.kind !== 'money_pay') return;
+      const panel = document.getElementById('moneyCtrlPanel');
+      st.panelH = panel ? panel.offsetHeight : 0;
+      const mm = getMoneyMetrics(this.w, this.h, true, st.panelH);
+      st.cardBox = mm.cardBox;
+    },
+
+    renderMoneyControlUI() {
+      const st = this.modeState;
+      if (!st || st.kind !== 'money_pay') return;
+      this.overlay.innerHTML = `
+        <div class="interactive-panel" id="moneyCtrlPanel">
+          <div style="font-size:0.76rem;color:#b3e5fc;font-weight:800;margin-bottom:5px;">
+            🪙 コインを タッチして【 <span style="color:#ffd600;">${st.targetPrice}えん</span> 】に しよう！
+          </div>
+          <div class="money-btn-row">
+            ${st.coinsAvail.map((c) => `<button class="money-coin-btn coin-${c}" data-coin="${c}">+${c}えん</button>`).join('')}
+            <button class="money-undo-btn" id="btnMoneyUndo">↩️ もどす</button>
+            <button class="money-pay-btn" id="btnMoneyPay">💰 はらう！</button>
+          </div>
+        </div>
+      `;
+
+      this.overlay.querySelectorAll('.money-coin-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (st.locked) return;
+          const val = Number(btn.getAttribute('data-coin')) || 0;
+          if (st.paidCoins.length >= 14) {
+            window.RoboAudio.gentleHint();
+            window.RoboVoice.speak('コインが いっぱいだよ！おおきい コインと かえてみよう！', { priority: 'ui', interrupt: true });
+            return;
+          }
+          st.paidCoins.push(val);
+          window.RoboAudio.pop(Math.min(10, st.paidCoins.length));
+        });
+      });
+
+      const undoBtn = document.getElementById('btnMoneyUndo');
+      if (undoBtn) {
+        undoBtn.addEventListener('click', () => {
+          if (st.locked) return;
+          if (st.paidCoins.length > 0) {
+            st.paidCoins.pop();
+            window.RoboAudio.tap();
+          }
+        });
+      }
+
+      const payBtn = document.getElementById('btnMoneyPay');
+      if (payBtn) {
+        payBtn.addEventListener('click', () => {
+          if (st.locked) return;
+          const total = st.paidCoins.reduce((a, b) => a + b, 0);
+          if (total === st.targetPrice) {
+            window.RoboAudio.laser();
+            this.particles.burst(this.w * 0.5, this.h * 0.35, '#ffd600', 28, 240);
+            this.roboAnim = { pose: 'happy', timer: 0.65 };
+            this.completeWave(this.w * 0.5, this.h * 0.35, 'ぴったり！おかいもの だいせいこう！');
+          } else if (total < st.targetPrice) {
+            this.registerMistake(this.w * 0.5, this.h * 0.38, `あと ${st.targetPrice - total}えん たりないよ！`);
+          } else {
+            this.registerMistake(this.w * 0.5, this.h * 0.38, `${total - st.targetPrice}えん おおいよ！もどすで へらそう！`);
+          }
+        });
+      }
+      this.syncMoneyPayLayout();
+    },
+
+    drawMoneyScene(ctx, st, t) {
+      const roboCfg = window.AdaptiveAI.getCurrentRobot(this.age);
+      const isTab = this.w >= 640 && this.h >= 500;
+      const isPay = st.kind === 'money_pay';
+      const isShortLand = !isPay && this.w >= 480 && this.h < 340;
+
+      if (!isPay) {
+        const rx = isShortLand ? 34 : this.w * 0.5;
+        const ry = isShortLand ? this.h - 30 : (isTab ? this.h - 74 : this.h - 54);
+        const rSc = isTab ? 0.72 : (isShortLand ? 0.32 : 0.52);
+        window.RoboRenderer.drawRobot(ctx, rx, ry, rSc, roboCfg, { time: t, pose: this.roboAnim.pose });
+      }
+
+      if (this.beamShot && !isPay) {
+        const rx = isShortLand ? 34 : this.w * 0.5;
+        const ry = isShortLand ? this.h - 30 : (isTab ? this.h - 74 : this.h - 54);
+        ctx.save();
+        ctx.strokeStyle = '#ffd600';
+        ctx.lineWidth = 12;
+        ctx.shadowColor = '#00e5ff';
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry - 22);
+        ctx.lineTo(this.beamShot.tx, this.beamShot.ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const cb = st.cardBox || getMoneyMetrics(this.w, this.h, isPay, st.panelH).cardBox;
+      ctx.save();
+      window.RoboRenderer.roundRectPath(ctx, cb.x, cb.y, cb.w, cb.h, 18);
+      const cg = ctx.createLinearGradient(cb.x, cb.y, cb.x, cb.y + cb.h);
+      cg.addColorStop(0, 'rgba(20, 48, 96, 0.94)');
+      cg.addColorStop(1, 'rgba(10, 24, 56, 0.96)');
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffd54f';
+      ctx.stroke();
+
+      if (st.kind === 'money_choice') {
+        const cnt = st.dispCoins.length;
+        const cr = Math.min(isTab ? 30 : 23, (cb.w - 30) / Math.max(1, cnt) * 0.42, cb.h * 0.32);
+        const span = Math.min(cb.w - 28, cnt * (cr * 2.45));
+        const sx = cb.x + (cb.w - span) * 0.5 + span / (cnt * 2);
+        const step = span / cnt;
+        let runSum = 0;
+        st.dispCoins.forEach((denom, idx) => {
+          const cxp = sx + idx * step;
+          const cyp = cb.y + cb.h * (st.showHint ? 0.44 : 0.5);
+          drawYenCoin(ctx, cxp, cyp, cr, denom);
+          runSum += denom;
+          if (st.showHint) {
+            ctx.fillStyle = '#fff59d';
+            ctx.font = '900 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(String(runSum), cxp, cyp + cr + 14);
+          }
+        });
+      } else if (st.kind === 'money_change') {
+        const emTxt = st.items.map((it) => it.emoji).join(' ');
+        ctx.font = isTab ? '40px sans-serif' : '28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(emTxt, cb.x + cb.w * 0.24, cb.y + cb.h * 0.38);
+
+        ctx.fillStyle = '#ffd600';
+        ctx.font = isTab ? '900 21px sans-serif' : '900 15px sans-serif';
+        ctx.fillText(`${st.targetPrice}えん`, cb.x + cb.w * 0.24, cb.y + cb.h * 0.76);
+
+        ctx.fillStyle = '#80f0ff';
+        ctx.font = isTab ? '900 22px sans-serif' : '900 16px sans-serif';
+        ctx.fillText('→', cb.x + cb.w * 0.50, cb.y + cb.h * 0.5);
+
+        const coinR = Math.min(isTab ? 28 : 21, cb.h * 0.28);
+        if (st.paidCoins.length === 2) {
+          drawYenCoin(ctx, cb.x + cb.w * 0.70, cb.y + cb.h * 0.42, coinR * 0.85, st.paidCoins[0]);
+          drawYenCoin(ctx, cb.x + cb.w * 0.84, cb.y + cb.h * 0.42, coinR * 0.85, st.paidCoins[1]);
+        } else {
+          drawYenCoin(ctx, cb.x + cb.w * 0.76, cb.y + cb.h * 0.42, coinR, st.paidCoins[0]);
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.font = isTab ? '900 16px sans-serif' : '900 12px sans-serif';
+        ctx.fillText(`${st.paidVal}えん だす`, cb.x + cb.w * 0.77, cb.y + cb.h * 0.78);
+
+        if (st.showHint) {
+          ctx.fillStyle = '#69f0ae';
+          ctx.font = '900 13px sans-serif';
+          ctx.fillText(`ヒント: ${st.paidVal} - ${st.targetPrice} = ?`, cb.x + cb.w * 0.5, cb.y + cb.h - 10);
+        }
+      } else if (isPay) {
+        const emTxt = st.items.map((it) => it.emoji).join(' ');
+        const nmTxt = st.items.length > 1
+          ? `${st.items[0].name} ＋ ${st.items[1].name}`
+          : st.items[0].name;
+        ctx.font = isTab ? '42px sans-serif' : '30px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(emTxt, cb.x + (isTab ? 62 : 44), cb.y + cb.h * 0.5);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = isTab ? '900 18px sans-serif' : '900 13px sans-serif';
+        ctx.fillText(nmTxt, cb.x + cb.w * 0.58, cb.y + cb.h * 0.34);
+
+        ctx.fillStyle = '#ffd600';
+        ctx.font = isTab ? '900 26px sans-serif' : '900 20px sans-serif';
+        ctx.fillText(`ねだん：${st.targetPrice}えん`, cb.x + cb.w * 0.58, cb.y + cb.h * 0.72);
+      }
+      ctx.restore();
+
+      if (isPay) {
+        const panelReserve = (st.panelH && st.panelH > 0) ? (st.panelH + 14) : (isTab ? 138 : 124);
+        const availH = Math.max(100, this.h - panelReserve);
+        const trayTop = cb.y + cb.h + 8;
+        const trayH = Math.max(46, availH - trayTop - 4);
+        const trayW = cb.w;
+
+        ctx.save();
+        window.RoboRenderer.roundRectPath(ctx, cb.x, trayTop, trayW, trayH, 16);
+        ctx.fillStyle = 'rgba(8, 16, 40, 0.85)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#4dd0e1';
+        ctx.stroke();
+
+        const totalPaid = st.paidCoins.reduce((a, b) => a + b, 0);
+        const matchOk = totalPaid === st.targetPrice;
+        ctx.fillStyle = matchOk ? '#69f0ae' : (totalPaid > st.targetPrice ? '#ff80ab' : '#ffd600');
+        ctx.font = isTab ? '900 18px sans-serif' : '900 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`いれた おかね：${totalPaid}えん`, cb.x + trayW * 0.5, trayTop + 16);
+
+        if (st.paidCoins.length === 0) {
+          ctx.fillStyle = '#90caf9';
+          ctx.font = '800 12px sans-serif';
+          ctx.fillText('したの ボタンで コインを いれてね！', cb.x + trayW * 0.5, trayTop + Math.max(36, trayH * 0.62));
+        } else {
+          const perRow = Math.min(7, st.paidCoins.length);
+          const rows = Math.ceil(st.paidCoins.length / 7);
+          const maxR = rows > 1 ? Math.min(18, (trayH - 34) / 4.4) : Math.min(24, (trayH - 34) * 0.44);
+          const cr = Math.max(11, Math.min(maxR, (trayW - 24) / (perRow * 2.3)));
+          st.paidCoins.forEach((denom, idx) => {
+            const rowIdx = Math.floor(idx / 7);
+            const colIdx = idx % 7;
+            const rowLen = Math.min(7, st.paidCoins.length - rowIdx * 7);
+            const startX = cb.x + (trayW - (rowLen - 1) * (cr * 2.2)) * 0.5;
+            const cxp = startX + colIdx * (cr * 2.2);
+            const bodyH = Math.max(24, trayH - 30);
+            const cyp = trayTop + 28 + (rowIdx + 0.5) * (bodyH / rows);
+            drawYenCoin(ctx, cxp, cyp, cr, denom);
+          });
+        }
+        ctx.restore();
+      } else if (st.orbs) {
+        for (const o of st.orbs) {
+          const sx = o.shake > 0 ? Math.sin(t * 55) * 7 : 0;
+          const isAnsHint = st.showHint && o.val === st.answer;
+          ctx.save();
+          ctx.translate(o.x + sx, o.y);
+          const og = ctx.createRadialGradient(-o.r * 0.25, -o.r * 0.25, 4, 0, 0, o.r);
+          if (isAnsHint) {
+            og.addColorStop(0, '#ff80ab');
+            og.addColorStop(1, '#ad1457');
+          } else {
+            og.addColorStop(0, '#00897b');
+            og.addColorStop(1, '#0d3b3e');
+          }
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.arc(0, 0, o.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = isAnsHint ? 4 : 3;
+          ctx.strokeStyle = isAnsHint ? '#ffd600' : '#ffd54f';
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          const str = String(o.val);
+          const baseFs = str.length >= 6 ? 14 : 17;
+          const fs = Math.round(baseFs * Math.max(0.95, Math.min(1.4, o.r / 42)));
+          ctx.font = `900 ${fs}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(str, 0, 1);
+          ctx.restore();
+        }
+      }
+    },
+
     renderProgrammingUI() {
       const st = this.modeState;
       if (!st || st.kind !== 'logic_prog') return;
@@ -1321,6 +1791,25 @@
               o.shake = 0.45;
               st.showHint = true;
               this.registerMistake(o.x, o.y - o.r, 'みじかい はりと ながい はりを よく みてね！');
+            }
+            return;
+          }
+        }
+      } else if (st.kind === 'money_choice' || st.kind === 'money_change') {
+        for (const o of st.orbs) {
+          if (Math.hypot(pos.x - o.x, pos.y - o.y) <= o.r + 12) {
+            if (o.val === st.answer) {
+              window.RoboAudio.laser();
+              this.beamShot = { tx: o.x, ty: o.y, timer: 0.3 };
+              this.roboAnim = { pose: 'beam', timer: 0.45 };
+              this.completeWave(o.x, o.y, 'せいかい！おかねの めいじんだね！');
+            } else {
+              o.shake = 0.45;
+              st.showHint = true;
+              const hintVoice = st.kind === 'money_change'
+                ? `${st.paidVal} から ${st.targetPrice} を ひいてみよう！`
+                : 'コインの すうじを ひとつずつ たしてみよう！';
+              this.registerMistake(o.x, o.y - o.r, hintVoice);
             }
             return;
           }
@@ -1681,7 +2170,7 @@
         for (const g of st.gears) {
           if (g.omega !== 0) g.angle += g.omega * dt;
         }
-      } else if (st.kind === 'word_choice' || st.kind === 'clock_choice') {
+      } else if (st.kind === 'word_choice' || st.kind === 'clock_choice' || st.kind === 'money_choice' || st.kind === 'money_change') {
         for (const o of st.orbs) {
           o.y = o.baseY + Math.sin(t * 2.4 + o.phase) * 5;
           if (o.shake > 0) o.shake = Math.max(0, o.shake - dt);
@@ -1707,6 +2196,8 @@
         this.drawWordScene(ctx, st, t);
       } else if (st.kind === 'clock_choice' || st.kind === 'clock_set') {
         this.drawClockScene(ctx, st, t);
+      } else if (st.kind === 'money_choice' || st.kind === 'money_change' || st.kind === 'money_pay') {
+        this.drawMoneyScene(ctx, st, t);
       } else if (st.kind === 'shape_4') {
         this.drawShape4Scene(ctx, st, t);
       } else if (st.kind === 'shape_gear') {
@@ -3546,6 +4037,155 @@
     ctx.stroke();
 
     ctx.restore();
+  }
+
+  /* =========================================================================
+   * 6. スペースショップ商品・硬貨描画・レイアウトヘルパー
+   * ========================================================================= */
+  const SHOP_ITEMS = [
+    { id: 'cookie',  emoji: '🍪', name: 'うちゅうクッキー',   price7: 45 },
+    { id: 'juice',   emoji: '🧃', name: 'ほしぞらジュース',   price7: 65 },
+    { id: 'onigiri', emoji: '🍙', name: 'ロケットおにぎり',   price7: 120 },
+    { id: 'apple',   emoji: '🍎', name: 'ぎんがりんご',       price7: 85 },
+    { id: 'melon',   emoji: '🍈', name: 'ミラクルメロン',     price7: 180 },
+    { id: 'ice',     emoji: '🍦', name: 'スターアイス',       price7: 115 },
+    { id: 'burger',  emoji: '🍔', name: 'スペースバーガー',   price7: 165 },
+    { id: 'cake',    emoji: '🍰', name: 'ギャラクシーケーキ', price7: 210 },
+    { id: 'donut',   emoji: '🍩', name: 'わっかドーナツ',     price7: 75 },
+    { id: 'pudding', emoji: '🍮', name: 'つきみプリン',       price7: 95 },
+    { id: 'pencil',  emoji: '✏️', name: 'ロボえんぴつ',       price7: 62 },
+    { id: 'sticker', emoji: '🌟', name: 'きらきらシール',     price7: 135 }
+  ];
+
+  function drawYenCoin(ctx, x, y, r, denom) {
+    const styles = {
+      1:   { fill: '#cfd8dc', rim: '#eceff1', text: '#263238', hole: false },
+      5:   { fill: '#ffd54f', rim: '#fff8e1', text: '#4a3200', hole: true },
+      10:  { fill: '#d87a4a', rim: '#ffab91', text: '#ffffff', hole: false },
+      50:  { fill: '#b0bec5', rim: '#ffffff', text: '#102027', hole: true },
+      100: { fill: '#e0e7ef', rim: '#80f0ff', text: '#0d1b3e', hole: false },
+      500: { fill: '#fbc02d', rim: '#fff59d', text: '#2b1900', hole: false }
+    };
+    const st = styles[denom] || styles[10];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = st.fill;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.8, r * 0.11);
+    ctx.strokeStyle = st.rim;
+    ctx.stroke();
+
+    if (st.hole) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = '#0e1b3d';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = st.rim;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = st.text;
+    const len = String(denom).length;
+    const fs = Math.max(9, Math.round(r * (len >= 3 ? 0.62 : 0.78)));
+    ctx.font = `900 ${fs}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(denom), 0, st.hole ? r * 0.56 : 1);
+    ctx.restore();
+  }
+
+  function getMoneyMetrics(w, h, isPay, panelH) {
+    const isTab = w >= 640 && h >= 500;
+    if (isPay) {
+      const panelReserve = (panelH && panelH > 0) ? (panelH + 14) : (isTab ? 138 : 124);
+      const availH = Math.max(100, h - panelReserve);
+      const bw = isTab ? Math.min(540, w - 48) : Math.min(344, w - 22);
+      const bx = (w - bw) * 0.5;
+      const by = 6;
+      const bh = Math.min(isTab ? 96 : 68, Math.max(44, availH * 0.42));
+      return { cardBox: { x: bx, y: by, w: bw, h: bh }, isShortLand: false };
+    }
+    if (w >= 480 && h < 340) {
+      const bw = Math.min(260, w * 0.40);
+      const bh = Math.max(92, Math.min(155, h - 76));
+      return { cardBox: { x: 14, y: 12, w: bw, h: bh }, isShortLand: true };
+    }
+    const bw = isTab ? Math.min(540, w - 48) : Math.min(340, w - 24);
+    const bx = (w - bw) * 0.5;
+    const by = isTab ? 14 : 8;
+    const bh = isTab ? 142 : 108;
+    return { cardBox: { x: bx, y: by, w: bw, h: bh }, isShortLand: false };
+  }
+
+  function layoutMoneyOrbs(orbs, w, h, mm) {
+    if (!orbs || orbs.length === 0) return;
+    const isTab = w >= 640 && h >= 500;
+    const n = orbs.length;
+    const cb = mm.cardBox;
+
+    if (mm.isShortLand) {
+      const leftX = cb.x + cb.w + 18;
+      const rightX = w - 14;
+      const areaW = Math.max(180, rightX - leftX);
+      if (n === 4) {
+        const r = Math.max(24, Math.min(42, (h - 24) * 0.20, areaW * 0.21));
+        const dx = Math.max(r + 12, areaW * 0.25);
+        const midX = leftX + areaW * 0.5;
+        const y1 = h * 0.25;
+        const y2 = h * 0.75;
+        const pos = [[-dx, y1], [dx, y1], [-dx, y2], [dx, y2]];
+        orbs.forEach((o, i) => {
+          o.x = midX + pos[i][0];
+          o.baseY = pos[i][1];
+          o.y = o.baseY;
+          o.r = r;
+        });
+      } else {
+        const laneW = areaW / n;
+        const r = Math.max(28, Math.min(46, laneW * 0.43, h * 0.34));
+        const yMid = h * 0.5;
+        orbs.forEach((o, i) => {
+          o.x = leftX + laneW * (i + 0.5);
+          o.baseY = yMid + (i % 2 === 0 ? -4 : 6);
+          o.y = o.baseY;
+          o.r = r;
+        });
+      }
+      return;
+    }
+
+    const topY = cb.y + cb.h + (isTab ? 18 : 12);
+    const botY = h - (isTab ? 132 : 102);
+    const areaH = Math.max(110, botY - topY);
+
+    if (n === 4 && w < 540) {
+      const r = Math.min(42, areaH * 0.20, w * 0.13);
+      const dx = Math.min(92, Math.max(r * 2 + 16, w * 0.24));
+      const y1 = topY + areaH * 0.24;
+      const y2 = topY + areaH * 0.76;
+      const pos = [[-dx, y1], [dx, y1], [-dx, y2], [dx, y2]];
+      orbs.forEach((o, i) => {
+        o.x = w * 0.5 + pos[i][0];
+        o.baseY = pos[i][1];
+        o.y = o.baseY;
+        o.r = r;
+      });
+    } else {
+      const spanW = isTab ? Math.min(w - 60, 740) : (w - 22);
+      const startX = (w - spanW) * 0.5;
+      const laneW = spanW / n;
+      const r = Math.min(isTab ? 58 : 44, laneW * 0.44, areaH * 0.42);
+      const yMid = topY + areaH * 0.5;
+      orbs.forEach((o, i) => {
+        o.x = startX + laneW * (i + 0.5);
+        o.baseY = yMid + (i % 2 === 0 ? -4 : 6);
+        o.y = o.baseY;
+        o.r = r;
+      });
+    }
   }
 
   window.SoloGames = SoloGames;

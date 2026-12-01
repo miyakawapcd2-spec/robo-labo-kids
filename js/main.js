@@ -213,6 +213,9 @@
     heroPoseTimer: 0,
     heroRafId: null,
     lastGameContext: null,
+    sleepDeadlineMs: 0,
+    sleepTickerId: null,
+    sleepLocked: false,
 
     init() {
       window.RoboAudio.init();
@@ -238,7 +241,98 @@
         }
       }
       this.refreshHomeBadges();
+      this.restoreSleepTimer();
       this.registerPWA();
+    },
+
+    restoreSleepTimer() {
+      const mins = Number(window.AdaptiveAI.state.sleepTimerMinutes || 0);
+      if (mins > 0) {
+        this.startSleepTimer(mins);
+      } else {
+        this.syncSleepTimerUI();
+      }
+    },
+
+    startSleepTimer(minutes) {
+      const mins = Number(minutes) || 0;
+      if (mins <= 0) {
+        this.startSleepTimerMs(0);
+      } else {
+        this.startSleepTimerMs(mins * 60 * 1000);
+      }
+    },
+
+    startSleepTimerMs(ms) {
+      if (this.sleepTickerId) {
+        clearInterval(this.sleepTickerId);
+        this.sleepTickerId = null;
+      }
+      this.sleepLocked = false;
+      const modal = document.getElementById('modal-sleep');
+      if (modal) modal.classList.add('hidden');
+      if (!ms || ms <= 0) {
+        this.sleepDeadlineMs = 0;
+        this.syncSleepTimerUI();
+        return;
+      }
+      this.sleepDeadlineMs = Date.now() + ms;
+      this.syncSleepTimerUI();
+      this.sleepTickerId = setInterval(() => this.checkSleepTimer(), 500);
+    },
+
+    checkSleepTimer() {
+      if (!this.sleepDeadlineMs) return;
+      const rem = this.sleepDeadlineMs - Date.now();
+      this.syncSleepTimerUI();
+      if (rem <= 0 && !this.sleepLocked) {
+        this.triggerSleepLock();
+      }
+    },
+
+    triggerSleepLock() {
+      this.sleepLocked = true;
+      this.sleepDeadlineMs = 0;
+      if (this.sleepTickerId) {
+        clearInterval(this.sleepTickerId);
+        this.sleepTickerId = null;
+      }
+      if (window.SoloGames && window.SoloGames.active) window.SoloGames.stop();
+      if (window.CoopGame && window.CoopGame.active) window.CoopGame.stop();
+      if (window.GarageManager && window.GarageManager.active) window.GarageManager.close();
+      if (window.ZukanManager) {
+        if (window.ZukanManager.quizState) window.ZukanManager.closeQuiz();
+        if (window.ZukanManager.detailItem) window.ZukanManager.closeDetail();
+      }
+      if (window.RoboAudio && typeof window.RoboAudio.stopBgm === 'function') {
+        window.RoboAudio.stopBgm();
+      }
+      if (window.RoboVoice) {
+        window.RoboVoice.speak('きょうの たんけんは おわり！また あした あそぼうね！', { priority: 'praise', interrupt: true });
+      }
+      this.syncSleepTimerUI();
+      const modal = document.getElementById('modal-sleep');
+      if (modal) modal.classList.remove('hidden');
+    },
+
+    syncSleepTimerUI() {
+      const lbl = document.getElementById('sleepRemainLabel');
+      const cfgMins = Number(window.AdaptiveAI.state.sleepTimerMinutes || 0);
+      if (lbl) {
+        if (this.sleepLocked) {
+          lbl.textContent = 'おやすみちゅう';
+        } else if (this.sleepDeadlineMs > 0) {
+          const remMs = Math.max(0, this.sleepDeadlineMs - Date.now());
+          const remSec = Math.ceil(remMs / 1000);
+          lbl.textContent = remSec >= 60 ? `あと ${Math.ceil(remSec / 60)}ふん` : `あと ${remSec}びょう`;
+        } else {
+          lbl.textContent = 'OFF';
+        }
+      }
+      document.querySelectorAll('#sleepTimerOpts .sleep-opt-btn').forEach((btn) => {
+        const val = Number(btn.getAttribute('data-sleep'));
+        btn.classList.toggle('active', val === cfgMins);
+      });
     },
 
     syncSpeakerBadge() {
@@ -453,18 +547,87 @@
       });
 
       // 保護者モーダル＆QR接続ガイド
-      const bonusBtn = document.getElementById('btnAddBonusStars');
-      let holdTimer = null;
-      let holdStart = 0;
-      let holdInterval = null;
-      let resetLabelTimer = null;
-      const defaultBonusLabel = '🔒 3びょう ながおしで スター+15（おうちのひとよう）';
-      const cancelHold = (completed = false) => {
-        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-        if (holdInterval) { clearInterval(holdInterval); holdInterval = null; }
-        if (resetLabelTimer) { clearTimeout(resetLabelTimer); resetLabelTimer = null; }
-        if (!completed) bonusBtn.textContent = defaultBonusLabel;
+      const bindHoldButton = (btn, defaultLabel, progressFmt, doneLabel, onFire) => {
+        if (!btn) return () => {};
+        let tmr = null;
+        let startMs = 0;
+        let intv = null;
+        let rst = null;
+        const cancel = (completed = false) => {
+          if (tmr) { clearTimeout(tmr); tmr = null; }
+          if (intv) { clearInterval(intv); intv = null; }
+          if (rst) { clearTimeout(rst); rst = null; }
+          if (!completed) btn.textContent = defaultLabel;
+        };
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          cancel(false);
+          startMs = performance.now();
+          intv = setInterval(() => {
+            const sec = Math.max(0, 3 - (performance.now() - startMs) / 1000);
+            btn.textContent = progressFmt(sec);
+          }, 100);
+          tmr = setTimeout(() => {
+            cancel(true);
+            onFire();
+            btn.textContent = doneLabel;
+            rst = setTimeout(() => {
+              rst = null;
+              btn.textContent = defaultLabel;
+            }, 1400);
+          }, 3000);
+        });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
+          btn.addEventListener(ev, () => cancel(false));
+        });
+        return cancel;
       };
+
+      const bonusBtn = document.getElementById('btnAddBonusStars');
+      const cancelHold = bindHoldButton(
+        bonusBtn,
+        '🔒 3びょう ながおしで スター+15（おうちのひとよう）',
+        (sec) => `⏳ そのまま ながおし… あと ${sec.toFixed(1)}びょう`,
+        '✅ +15こ プレゼント かんりょう！',
+        () => {
+          window.AdaptiveAI.addStars(15);
+          window.RoboAudio.correct();
+          this.refreshHomeBadges();
+        }
+      );
+
+      const resetBtn = document.getElementById('btnResetSave');
+      const cancelResetHold = bindHoldButton(
+        resetBtn,
+        '🗑️ 3びょうながおしで しょきか',
+        (sec) => `⏳ しょきか… あと ${sec.toFixed(1)}びょう`,
+        '🗑️ しょきか かんりょう！',
+        () => {
+          window.AdaptiveAI.resetAll();
+          window.RoboAudio.tap();
+          this.applySelectedAgeUI(window.AdaptiveAI.state.selectedAge, true);
+          this.renderParentReport();
+          this.startSleepTimer(0);
+          this.refreshHomeBadges();
+          const msg = document.getElementById('saveTransferMsg');
+          if (msg) msg.textContent = '🗑️ データを さいしょの じょうたいに もどしました';
+          const box = document.getElementById('saveCodeBox');
+          if (box) box.value = '';
+        }
+      );
+
+      const sleepUnlockBtn = document.getElementById('btnSleepParentUnlock');
+      bindHoldButton(
+        sleepUnlockBtn,
+        '🔒 3びょう ながおしで +15ふん えんちょう（おうちのひとよう）',
+        (sec) => `⏳ えんちょう… あと ${sec.toFixed(1)}びょう`,
+        '✨ +15ふん えんちょうしました！',
+        () => {
+          window.RoboAudio.correct();
+          window.AdaptiveAI.setSleepTimerMinutes(15);
+          this.startSleepTimer(15);
+        }
+      );
 
       document.getElementById('btnParentModal').addEventListener('click', () => {
         window.RoboAudio.tap();
@@ -472,37 +635,93 @@
       });
       document.getElementById('btnParentClose').addEventListener('click', () => {
         cancelHold(false);
+        cancelResetHold(false);
         document.getElementById('modal-parent').classList.add('hidden');
       });
       document.getElementById('btnParentCloseBottom').addEventListener('click', () => {
         cancelHold(false);
+        cancelResetHold(false);
         document.getElementById('modal-parent').classList.add('hidden');
       });
 
-      // P2 #13: 保護者用関門（3秒間長押しホールドでのみ発火し、子どもの誤タップでは絶対に加算されない）
-      bonusBtn.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        cancelHold();
-        holdStart = performance.now();
-        holdInterval = setInterval(() => {
-          const sec = Math.max(0, 3 - (performance.now() - holdStart) / 1000);
-          bonusBtn.textContent = `⏳ そのまま ながおし… あと ${sec.toFixed(1)}びょう`;
-        }, 100);
-        holdTimer = setTimeout(() => {
-          cancelHold(true);
-          window.AdaptiveAI.addStars(15);
-          window.RoboAudio.correct();
-          bonusBtn.textContent = '✅ +15こ プレゼント かんりょう！';
-          this.refreshHomeBadges();
-          resetLabelTimer = setTimeout(() => {
-            resetLabelTimer = null;
-            bonusBtn.textContent = defaultBonusLabel;
-          }, 1400);
-        }, 3000);
+      // わくせいマップモーダル制御
+      const pmOpen = document.getElementById('btnOpenPlanetMap');
+      if (pmOpen) {
+        pmOpen.addEventListener('click', () => {
+          window.RoboAudio.snap();
+          this.openPlanetMapModal();
+        });
+      }
+      ['btnPlanetMapClose', 'btnPlanetMapCloseBottom'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('click', () => {
+            window.RoboAudio.tap();
+            const m = document.getElementById('modal-planet-map');
+            if (m) m.classList.add('hidden');
+          });
+        }
       });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
-        bonusBtn.addEventListener(ev, () => cancelHold(false));
+      const pmNext = document.getElementById('btnPlanetLaunchNext');
+      if (pmNext) {
+        pmNext.addEventListener('click', () => {
+          window.RoboAudio.snap();
+          const m = document.getElementById('modal-planet-map');
+          if (m) m.classList.add('hidden');
+          const pStatus = window.AdaptiveAI.getPlanetStatus();
+          const targetGame = (pStatus.nextStop && pStatus.nextStop.game) || 'math';
+          if (targetGame === 'coop') {
+            this.launchCoopGame();
+          } else {
+            const age = window.AdaptiveAI.state.selectedAge === '7' ? '7' : '4';
+            this.launchSoloGame(targetGame, age);
+          }
+        });
+      }
+
+      // おやすみタイマー設定ボタン
+      document.querySelectorAll('#sleepTimerOpts .sleep-opt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          window.RoboAudio.tap();
+          const mins = Number(btn.getAttribute('data-sleep')) || 0;
+          const norm = window.AdaptiveAI.setSleepTimerMinutes(mins);
+          this.startSleepTimer(norm);
+        });
       });
+
+      // セーブデータ出力＆復元ボタン
+      const expBtn = document.getElementById('btnExportSave');
+      const impBtn = document.getElementById('btnImportSave');
+      const codeBox = document.getElementById('saveCodeBox');
+      const trMsg = document.getElementById('saveTransferMsg');
+      if (expBtn && codeBox) {
+        expBtn.addEventListener('click', () => {
+          window.RoboAudio.tap();
+          codeBox.value = window.AdaptiveAI.exportSaveCode();
+          codeBox.focus();
+          codeBox.select();
+          if (trMsg) trMsg.textContent = '✅ ひきつぎコードを つくりました！コピーして ほぞんできます';
+        });
+      }
+      if (impBtn && codeBox) {
+        impBtn.addEventListener('click', () => {
+          const res = window.AdaptiveAI.importSaveCode(codeBox.value);
+          if (res.ok) {
+            window.RoboAudio.correct();
+            window.RoboAudio.setSoundEnabled(window.AdaptiveAI.state.soundOn);
+            window.RoboVoice.enabled = window.AdaptiveAI.state.voiceOn;
+            syncAudioButtons();
+            this.applySelectedAgeUI(window.AdaptiveAI.state.selectedAge || '4', true);
+            this.renderParentReport();
+            this.restoreSleepTimer();
+            this.refreshHomeBadges();
+            if (trMsg) trMsg.textContent = '✅ データを ふくげんしました！';
+          } else {
+            window.RoboAudio.gentleHint();
+            if (trMsg) trMsg.textContent = `⚠️ ${res.error}`;
+          }
+        });
+      }
     },
 
     applySelectedAgeUI(age, silent) {
@@ -536,6 +755,10 @@
           const dc4 = document.getElementById('descClock');
           if (tc4) tc4.textContent = 'とけい・なんじ';
           if (dc4) dc4.textContent = 'とけいの はりを よんで ロケット はっしゃ！';
+          const tm4 = document.getElementById('tagMoney');
+          const dm4 = document.getElementById('descMoney');
+          if (tm4) tm4.textContent = 'おかね・コイン';
+          if (dm4) dm4.textContent = 'コインを かぞえて ぴったり はらおう！';
           if (!silent) window.RoboVoice.speak('4さい モード！すきな ゲームを えらんでね！', { priority: 'ui', interrupt: true });
         } else {
           document.getElementById('tagMath').textContent = '10づくり・けいさん';
@@ -550,6 +773,10 @@
           const dc7 = document.getElementById('descClock');
           if (tc7) tc7.textContent = 'とけい・じかんけいさん';
           if (dc7) dc7.textContent = '5ふんきざみや じかんけいさんで はっしゃ！';
+          const tm7 = document.getElementById('tagMoney');
+          const dm7 = document.getElementById('descMoney');
+          if (tm7) tm7.textContent = 'おかね・おつり';
+          if (dm7) dm7.textContent = 'くみあわせ しはらい や おつりけいさん！';
           if (!silent) window.RoboVoice.speak('7さい モード！ひらめきミッションに ちょうせんだ！', { priority: 'ui', interrupt: true });
         }
         this.refreshHomeBadges();
@@ -568,9 +795,97 @@
       if (lvWord) lvWord.textContent = `Lv.${window.AdaptiveAI.getSkill(ageKey, 'word').level}`;
       const lvClock = document.getElementById('lvBadgeClock');
       if (lvClock) lvClock.textContent = `Lv.${window.AdaptiveAI.getSkill(ageKey, 'clock').level}`;
+      const lvMoney = document.getElementById('lvBadgeMoney');
+      if (lvMoney) lvMoney.textContent = `Lv.${window.AdaptiveAI.getSkill(ageKey, 'money').level}`;
 
       const canGacha = st.stars >= 5 && window.AdaptiveAI.getLockedPartsPool().length > 0;
       document.getElementById('gachaNotifyBadge').classList.toggle('hidden', !canGacha);
+      this.refreshPlanetStrip();
+    },
+
+    refreshPlanetStrip() {
+      if (!window.AdaptiveAI.getPlanetStatus) return;
+      const ps = window.AdaptiveAI.getPlanetStatus();
+      const stops = window.AdaptiveAI.getPlanetStops();
+      const emEl = document.getElementById('planetStripEmoji');
+      const ttlEl = document.getElementById('planetStripTitle');
+      const dotsEl = document.getElementById('planetStripDots');
+      const trEl = document.getElementById('planetTreasureDot');
+      if (emEl) emEl.textContent = ps.currentStop.emoji;
+      if (ttlEl) ttlEl.textContent = `${ps.lap}しゅうめ：${ps.currentStop.name}`;
+      if (trEl) trEl.classList.toggle('hidden', ps.unclaimedKeys.length === 0);
+      if (dotsEl) {
+        dotsEl.innerHTML = stops.map((s, idx) => {
+          const cls = idx === ps.currentIdx ? 'pm-dot cur' : idx < ps.currentIdx ? 'pm-dot done' : 'pm-dot';
+          return `<span class="${cls}"></span>`;
+        }).join('');
+      }
+    },
+
+    openPlanetMapModal() {
+      const ps = window.AdaptiveAI.getPlanetStatus();
+      const stops = window.AdaptiveAI.getPlanetStops();
+      const unclaimed = window.AdaptiveAI.getUnclaimedTreasures();
+      const unclaimedByStop = {};
+      unclaimed.forEach((u) => {
+        if (!unclaimedByStop[u.stop.id]) unclaimedByStop[u.stop.id] = u;
+      });
+
+      const titleEl = document.getElementById('planetMapTitle');
+      if (titleEl) titleEl.textContent = `🗺️ わくせい マップ（${ps.lap}しゅうめ）`;
+
+      const listEl = document.getElementById('planetMapList');
+      if (listEl) {
+        listEl.innerHTML = '';
+        stops.forEach((stop, idx) => {
+          const isCurrent = idx === ps.currentIdx;
+          const isReached = idx <= ps.currentIdx || ps.lap > 1;
+          const tr = unclaimedByStop[stop.id];
+          const row = document.createElement('div');
+          row.className = 'planet-node' + (isCurrent ? ' current' : '') + (isReached ? ' reached' : '');
+
+          let treasureHtml = '';
+          if (stop.bonus > 0) {
+            if (tr) {
+              treasureHtml = `<button class="planet-treasure-btn ready" data-tkey="${tr.key}">🎁 +⭐${stop.bonus}</button>`;
+            } else if (isReached) {
+              treasureHtml = `<span class="planet-treasure-done">✅ ゲット！</span>`;
+            } else {
+              treasureHtml = `<span class="planet-treasure-lock">🔒 +⭐${stop.bonus}</span>`;
+            }
+          }
+
+          row.innerHTML = `
+            <div class="pn-icon">${stop.emoji}</div>
+            <div class="pn-body">
+              <div class="pn-name">${stop.name}${isCurrent ? ' 🚀' : ''}</div>
+              <div class="pn-desc">${stop.desc}</div>
+            </div>
+            <div class="pn-right">${treasureHtml}</div>
+          `;
+
+          const tBtn = row.querySelector('.planet-treasure-btn');
+          if (tBtn) {
+            tBtn.addEventListener('click', () => {
+              const res = window.AdaptiveAI.claimPlanetTreasure(tr.key);
+              if (res.ok) {
+                window.RoboAudio.stageClear();
+                window.RoboVoice.speak(`おめでとう！たからばこから スター ${res.bonus}こ ゲット！`, { priority: 'praise', interrupt: true });
+                this.refreshHomeBadges();
+                this.openPlanetMapModal();
+              }
+            });
+          }
+          listEl.appendChild(row);
+        });
+      }
+
+      const nextBtn = document.getElementById('btnPlanetLaunchNext');
+      if (nextBtn && ps.nextStop) {
+        nextBtn.textContent = `🚀 つぎ「${ps.nextStop.name}」へ！`;
+      }
+      const modal = document.getElementById('modal-planet-map');
+      if (modal) modal.classList.remove('hidden');
     },
 
     launchSoloGame(gameType, age) {
@@ -598,6 +913,7 @@
 
     showResultModal(summary) {
       const daily = window.AdaptiveAI.recordDailyClear();
+      const planet = window.AdaptiveAI.advancePlanetProgress ? window.AdaptiveAI.advancePlanetProgress() : null;
       const newBadges = window.AdaptiveAI.evaluateBadges();
       this.refreshHomeBadges();
       const comments = {
@@ -606,6 +922,7 @@
         logic: 'じゅんばんを かんがえる プログラミングの てんさいだ！',
         word:  'ひらがなと かんじの ことばパワーが グングン アップしたよ！',
         clock: 'とけいと じかんの マスター！ロケットはっしゃ だいせいこう！',
+        money: 'おかねの けいさんが バッチリ！おかいもの めいじんだね！',
         coop:  'ふたりの きょうだいパワーで うちゅうの へいわを まもったぞ！'
       };
       document.getElementById('resultTitle').textContent =
@@ -615,6 +932,10 @@
       let extraMsg = '';
       if (daily && daily.isNewToday) {
         extraMsg += ' / 📅 きょうの スタンプ +⭐3！';
+      }
+      if (planet && planet.stop) {
+        extraMsg += ` / 🗺️ ${planet.stop.name}へ とうちゃく！`;
+        if (planet.newTreasure) extraMsg += ' 🎁 たからばこを あけよう！';
       }
       if (newBadges && newBadges.length > 0) {
         extraMsg += ` / 🎖️ バッジ: ${newBadges.map((b) => b.emoji + b.title).join(' ')}`;
@@ -665,6 +986,54 @@
       if (modal) modal.classList.remove('hidden');
     },
 
+    renderParentReport() {
+      const rep = document.getElementById('parentReportContent');
+      if (!rep) return;
+      const s4 = window.AdaptiveAI.state.skills['4'];
+      const s7 = window.AdaptiveAI.state.skills['7'];
+      const rows = [
+        { age: '4', dom: 'math',  label: '🐣 4さい かず',     sk: s4.math },
+        { age: '4', dom: 'shape', label: '🐣 4さい かたち',   sk: s4.shape },
+        { age: '4', dom: 'logic', label: '🐣 4さい めいろ',   sk: s4.logic },
+        { age: '4', dom: 'word',  label: '🐣 4さい ひらがな', sk: s4.word },
+        { age: '4', dom: 'clock', label: '🐣 4さい とけい',   sk: s4.clock },
+        { age: '4', dom: 'money', label: '🐣 4さい おかね',   sk: s4.money },
+        { age: '7', dom: 'math',  label: '🚀 7さい けいさん', sk: s7.math },
+        { age: '7', dom: 'shape', label: '🚀 7さい はぐるま', sk: s7.shape },
+        { age: '7', dom: 'logic', label: '🚀 7さい ろんり',   sk: s7.logic },
+        { age: '7', dom: 'word',  label: '🚀 7さい かんじ',   sk: s7.word },
+        { age: '7', dom: 'clock', label: '🚀 7さい とけい',   sk: s7.clock },
+        { age: '7', dom: 'money', label: '🚀 7さい おかね',   sk: s7.money }
+      ];
+      rep.innerHTML = rows.map((r) => {
+        const pct = Math.min(100, Math.round((r.sk.level / 8) * 100));
+        return `
+          <div class="rep-row">
+            <span class="rep-label">${r.label} (Lv.${r.sk.level})</span>
+            <div class="rep-track"><div class="rep-fill" style="width:${pct}%"></div></div>
+            <div class="rep-lv-ctrls">
+              <button class="rep-lv-btn" data-lv-age="${r.age}" data-lv-dom="${r.dom}" data-lv-delta="-1" aria-label="レベルさげる">−</button>
+              <button class="rep-lv-btn" data-lv-age="${r.age}" data-lv-dom="${r.dom}" data-lv-delta="1" aria-label="レベルあげる">＋</button>
+            </div>
+            <span class="rep-solved">${r.sk.solved}もん</span>
+          </div>
+        `;
+      }).join('') + `<div style="font-size:0.78rem;color:#ffe082;margin-top:4px;">🤝 きょうだい がったいバトル げきはすう: ${window.AdaptiveAI.state.coopClears || 0}かい</div>`;
+
+      rep.querySelectorAll('.rep-lv-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          window.RoboAudio.tap();
+          const a = btn.getAttribute('data-lv-age');
+          const d = btn.getAttribute('data-lv-dom');
+          const delta = Number(btn.getAttribute('data-lv-delta')) || 0;
+          const cur = window.AdaptiveAI.getSkill(a, d).level;
+          window.AdaptiveAI.setSkillLevel(a, d, cur + delta);
+          this.renderParentReport();
+          this.refreshHomeBadges();
+        });
+      });
+    },
+
     openParentModal() {
       // VOICEVOX スピーカー選択グリッド更新
       window.RoboVoice.checkServerStatus().then(() => {
@@ -678,32 +1047,10 @@
         this.syncSpeakerBadge();
       });
       this.renderParentSpeakerGrid();
-
-      const rep = document.getElementById('parentReportContent');
-      const s4 = window.AdaptiveAI.state.skills['4'];
-      const s7 = window.AdaptiveAI.state.skills['7'];
-      const rows = [
-        { label: '🐣 4さい かず',     sk: s4.math },
-        { label: '🐣 4さい かたち',   sk: s4.shape },
-        { label: '🐣 4さい めいろ',   sk: s4.logic },
-        { label: '🐣 4さい ひらがな', sk: s4.word },
-        { label: '🐣 4さい とけい',   sk: s4.clock },
-        { label: '🚀 7さい けいさん', sk: s7.math },
-        { label: '🚀 7さい はぐるま', sk: s7.shape },
-        { label: '🚀 7さい ろんり',   sk: s7.logic },
-        { label: '🚀 7さい かんじ',   sk: s7.word },
-        { label: '🚀 7さい とけい',   sk: s7.clock }
-      ];
-      rep.innerHTML = rows.map((r) => {
-        const pct = Math.min(100, Math.round((r.sk.level / 8) * 100));
-        return `
-          <div class="rep-row">
-            <span class="rep-label">${r.label} (Lv.${r.sk.level})</span>
-            <div class="rep-track"><div class="rep-fill" style="width:${pct}%"></div></div>
-            <span>${r.sk.solved}もん</span>
-          </div>
-        `;
-      }).join('') + `<div style="font-size:0.78rem;color:#ffe082;margin-top:4px;">🤝 きょうだい がったいバトル げきはすう: ${window.AdaptiveAI.state.coopClears || 0}かい</div>`;
+      this.renderParentReport();
+      this.syncSleepTimerUI();
+      const trMsg = document.getElementById('saveTransferMsg');
+      if (trMsg) trMsg.textContent = '';
 
       // HTTPS公開URLを優先表示しつつ、ローカルserver.py稼働時はLAN URLも取得可能にする
       const updateQr = (url) => {

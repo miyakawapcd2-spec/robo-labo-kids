@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robo-labo-kids-v18-bugfix-sweep';
+const CACHE_NAME = 'robo-labo-kids-v19-money-map-parent';
 const CORE_ASSETS = [
   './',
   './index.html',

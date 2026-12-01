@@ -2,6 +2,17 @@
   'use strict';
 
   const STORAGE_KEY = 'robo_labo_kids_save_v2';
+  const ALL_DOMAINS = ['math', 'shape', 'logic', 'word', 'clock', 'money'];
+  const PLANET_STOPS = [
+    { id: 'earth',   emoji: '🌍', name: 'ちきゅう きち',       desc: 'たんけんの スタート！',            bonus: 0,  game: 'math' },
+    { id: 'moon',    emoji: '🌕', name: 'つき の ステージ',    desc: 'クレーターを とびこえよう！',      bonus: 3,  game: 'math' },
+    { id: 'mars',    emoji: '🔴', name: 'あかい ほし かせい',  desc: 'ローバーで だいぼうけん！',        bonus: 4,  game: 'logic' },
+    { id: 'jupiter', emoji: '🟠', name: 'きょだい もくせい',   desc: 'おおあらしを ぬけよう！',          bonus: 5,  game: 'shape' },
+    { id: 'saturn',  emoji: '🪐', name: 'わっかの どせい',     desc: 'リングの うえを ジャンプ！',       bonus: 5,  game: 'word' },
+    { id: 'uranus',  emoji: '🩵', name: 'こおりの てんのうせい', desc: 'とけいの パワーで すすもう！',   bonus: 6,  game: 'clock' },
+    { id: 'neptune', emoji: '🔵', name: 'あおい かいおうせい', desc: 'スペースショップで おかいもの！',  bonus: 6,  game: 'money' },
+    { id: 'galaxy',  emoji: '🌌', name: 'ぎんが ステーション', desc: 'たからばこ だいゴール！！',        bonus: 10, game: 'coop' }
+  ];
 
   function makeSkillEntry() {
     return { level: 1, exp: 0, streak: 0, missStreak: 0, solved: 0, attempts: 0, recent: [] };
@@ -35,14 +46,16 @@
           shape: makeSkillEntry(),
           logic: makeSkillEntry(),
           word:  makeSkillEntry(),
-          clock: makeSkillEntry()
+          clock: makeSkillEntry(),
+          money: makeSkillEntry()
         },
         '7': {
           math:  makeSkillEntry(),
           shape: makeSkillEntry(),
           logic: makeSkillEntry(),
           word:  makeSkillEntry(),
-          clock: makeSkillEntry()
+          clock: makeSkillEntry(),
+          money: makeSkillEntry()
         }
       },
       // P2 #8: タッグモード専用の統計をソロ習熟度から完全に分離
@@ -55,7 +68,10 @@
       coopClears: 0,
       dailyStamps: [],
       zukanQuizClears: 0,
-      badges: []
+      badges: [],
+      planetSteps: 0,
+      claimedPlanetTreasures: [],
+      sleepTimerMinutes: 0
     };
   }
 
@@ -71,7 +87,7 @@
           this.state = Object.assign(def, parsed);
           ['4', '7'].forEach((age) => {
             this.state.skills[age] = Object.assign({}, def.skills[age], (parsed.skills && parsed.skills[age]) || {});
-            ['math', 'shape', 'logic', 'word', 'clock'].forEach((dom) => {
+            ALL_DOMAINS.forEach((dom) => {
               this.state.skills[age][dom] = Object.assign(makeSkillEntry(), this.state.skills[age][dom]);
               if (!Array.isArray(this.state.skills[age][dom].recent)) {
                 this.state.skills[age][dom].recent = [];
@@ -82,6 +98,15 @@
           if (!Array.isArray(this.state.dailyStamps)) this.state.dailyStamps = [];
           if (typeof this.state.zukanQuizClears !== 'number') this.state.zukanQuizClears = 0;
           if (!Array.isArray(this.state.badges)) this.state.badges = [];
+          if (typeof this.state.planetSteps !== 'number' || !Number.isFinite(this.state.planetSteps) || this.state.planetSteps < 0) {
+            this.state.planetSteps = 0;
+          }
+          if (!Array.isArray(this.state.claimedPlanetTreasures)) this.state.claimedPlanetTreasures = [];
+          if (![0, 10, 15, 30].includes(Number(this.state.sleepTimerMinutes))) {
+            this.state.sleepTimerMinutes = 0;
+          } else {
+            this.state.sleepTimerMinutes = Number(this.state.sleepTimerMinutes);
+          }
           if (!Array.isArray(this.state.robots) || this.state.robots.length < 2) {
             this.state.robots = def.robots;
           }
@@ -241,7 +266,7 @@
         { id: 'parts_15',    emoji: '🔧', title: 'メカ ビルダー',             desc: 'ロボパーツを 15こ あつめよう' },
         { id: 'parts_30',    emoji: '⚙️', title: 'ちょうごうきん コレクター', desc: 'ロボパーツを 30こ あつめよう' },
         { id: 'streak_3',    emoji: '📅', title: '3にち たんけんたい',        desc: 'まいにち スタンプを 3にち あつめよう' },
-        { id: 'all_games',   emoji: '👑', title: 'ぜんぶの ゲーム せいは',    desc: '5しゅるいの ゲームを ぜんぶ あそぼう' }
+        { id: 'all_games',   emoji: '👑', title: 'ぜんぶの ゲーム せいは',    desc: '6しゅるいの ゲームを ぜんぶ あそぼう' }
       ];
     },
 
@@ -249,10 +274,9 @@
       if (!Array.isArray(this.state.badges)) this.state.badges = [];
       const s4 = (this.state.skills && this.state.skills['4']) || {};
       const s7 = (this.state.skills && this.state.skills['7']) || {};
-      const doms = ['math', 'shape', 'logic', 'word', 'clock'];
-      const totalSolved = doms.reduce((acc, d) => acc + (s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0), 0);
+      const totalSolved = ALL_DOMAINS.reduce((acc, d) => acc + (s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0), 0);
       const clockSolved = (s4.clock ? s4.clock.solved : 0) + (s7.clock ? s7.clock.solved : 0);
-      const playedAllGames = doms.every((d) => ((s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0)) >= 1);
+      const playedAllGames = ALL_DOMAINS.every((d) => ((s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0)) >= 1);
       const ownedCount = ['head', 'body', 'arm', 'leg', 'color'].reduce(
         (acc, c) => acc + ((this.state.unlocked && Array.isArray(this.state.unlocked[c])) ? this.state.unlocked[c].length : 0),
         0
@@ -279,6 +303,144 @@
       });
       if (newlyEarned.length > 0) this.save();
       return newlyEarned;
+    },
+
+    /* =======================================================================
+     * 案D: わくせい たんけんマップ API
+     * ======================================================================= */
+    getPlanetStops() {
+      return PLANET_STOPS;
+    },
+
+    getUnclaimedTreasures() {
+      const steps = Math.max(0, Math.min(2000, Math.floor(this.state.planetSteps || 0)));
+      const claimed = Array.isArray(this.state.claimedPlanetTreasures) ? this.state.claimedPlanetTreasures : [];
+      const out = [];
+      for (let s = 1; s <= steps; s++) {
+        const lap = Math.floor(s / PLANET_STOPS.length) + 1;
+        const stop = PLANET_STOPS[s % PLANET_STOPS.length];
+        const key = `${lap}:${stop.id}`;
+        if (stop.bonus > 0 && !claimed.includes(key)) {
+          out.push({ key, lap, stop });
+        }
+      }
+      return out;
+    },
+
+    getPlanetStatus() {
+      const steps = Math.max(0, Math.floor(this.state.planetSteps || 0));
+      const lap = Math.floor(steps / PLANET_STOPS.length) + 1;
+      const currentIdx = steps % PLANET_STOPS.length;
+      const currentStop = PLANET_STOPS[currentIdx];
+      const nextStop = PLANET_STOPS[(steps + 1) % PLANET_STOPS.length];
+      const unclaimedKeys = this.getUnclaimedTreasures().map((t) => t.key);
+      return { steps, lap, currentIdx, currentStop, nextStop, unclaimedKeys };
+    },
+
+    advancePlanetProgress() {
+      if (typeof this.state.planetSteps !== 'number' || !Number.isFinite(this.state.planetSteps) || this.state.planetSteps < 0) {
+        this.state.planetSteps = 0;
+      }
+      this.state.planetSteps += 1;
+      const steps = this.state.planetSteps;
+      const lap = Math.floor(steps / PLANET_STOPS.length) + 1;
+      const stop = PLANET_STOPS[steps % PLANET_STOPS.length];
+      const treasureKey = `${lap}:${stop.id}`;
+      const claimed = Array.isArray(this.state.claimedPlanetTreasures) ? this.state.claimedPlanetTreasures : [];
+      const hasNewTreasure = stop.bonus > 0 && !claimed.includes(treasureKey);
+      this.save();
+      return {
+        steps,
+        lap,
+        stop,
+        isNewStop: true,
+        treasureKey,
+        newTreasure: hasNewTreasure ? { key: treasureKey, lap, stop } : null
+      };
+    },
+
+    claimPlanetTreasure(key) {
+      if (!Array.isArray(this.state.claimedPlanetTreasures)) this.state.claimedPlanetTreasures = [];
+      if (this.state.claimedPlanetTreasures.includes(key)) {
+        return { ok: false, reason: 'already_claimed' };
+      }
+      const match = this.getUnclaimedTreasures().find((t) => t.key === key);
+      if (!match) {
+        return { ok: false, reason: 'not_unlocked' };
+      }
+      this.state.claimedPlanetTreasures.push(key);
+      this.state.stars = Math.max(0, (this.state.stars || 0) + match.stop.bonus);
+      this.evaluateBadges();
+      this.save();
+      return { ok: true, bonus: match.stop.bonus, stop: match.stop };
+    },
+
+    /* =======================================================================
+     * 案E: 保護者設定（レベル手動調整・おやすみタイマー・セーブ引き継ぎ）
+     * ======================================================================= */
+    setSkillLevel(age, domain, nextLevel) {
+      const a = age === '7' ? '7' : '4';
+      const dom = ALL_DOMAINS.includes(domain) ? domain : 'math';
+      const sk = this.getSkill(a, dom);
+      const lv = Math.max(1, Math.min(8, Math.round(Number(nextLevel) || 1)));
+      sk.level = lv;
+      sk.exp = 0;
+      sk.recent = [];
+      this.save();
+      return sk.level;
+    },
+
+    setSleepTimerMinutes(mins) {
+      const val = Number(mins);
+      const norm = [0, 10, 15, 30].includes(val) ? val : 0;
+      this.state.sleepTimerMinutes = norm;
+      this.save();
+      return norm;
+    },
+
+    exportSaveCode() {
+      const json = JSON.stringify(this.state);
+      return 'RLK1:' + btoa(unescape(encodeURIComponent(json)));
+    },
+
+    importSaveCode(code) {
+      if (typeof code !== 'string') {
+        return { ok: false, error: 'コードが ただしくありません' };
+      }
+      const trimmed = code.trim();
+      if (!trimmed) {
+        return { ok: false, error: 'コードが ただしくありません' };
+      }
+      try {
+        let jsonStr = trimmed;
+        if (trimmed.startsWith('RLK1:')) {
+          const b64 = trimmed.slice(5).trim();
+          jsonStr = decodeURIComponent(escape(atob(b64)));
+        }
+        const parsed = JSON.parse(jsonStr);
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          !parsed.skills ||
+          typeof parsed.skills !== 'object' ||
+          !Array.isArray(parsed.robots) ||
+          parsed.robots.length < 2
+        ) {
+          return { ok: false, error: 'コードが ただしくありません' };
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+        this.init();
+        this.save();
+        return { ok: true };
+      } catch (_) {
+        return { ok: false, error: 'コードが ただしくありません' };
+      }
+    },
+
+    resetAll() {
+      this.state = createDefaultState();
+      this.save();
+      return this.state;
     },
 
     /* =======================================================================
