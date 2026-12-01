@@ -304,6 +304,12 @@
         if (window.ZukanManager.quizState) window.ZukanManager.closeQuiz();
         if (window.ZukanManager.detailItem) window.ZukanManager.closeDetail();
       }
+      ['modal-result', 'modal-badges', 'modal-planet-map', 'modal-gacha', 'modal-parent'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+      this.showScreen('screen-title');
+      this.refreshHomeBadges();
       if (window.RoboAudio && typeof window.RoboAudio.stopBgm === 'function') {
         window.RoboAudio.stopBgm();
       }
@@ -596,6 +602,24 @@
         }
       );
 
+      const syncAllUIFromState = () => {
+        const st = window.AdaptiveAI.state;
+        window.RoboAudio.setSoundEnabled(st.soundOn);
+        window.RoboVoice.enabled = st.voiceOn;
+        window.RoboVoice.setSpeaker(typeof st.voiceSpeakerId === 'number' ? st.voiceSpeakerId : 3);
+        syncAudioButtons();
+        this.syncSpeakerBadge();
+        this.renderParentSpeakerGrid();
+        const lay = st.coopLayout || 'side';
+        document.querySelectorAll('[data-coop-layout]').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-coop-layout') === lay);
+        });
+        this.applySelectedAgeUI(st.selectedAge || '4', true);
+        this.renderParentReport();
+        this.restoreSleepTimer();
+        this.refreshHomeBadges();
+      };
+
       const resetBtn = document.getElementById('btnResetSave');
       const cancelResetHold = bindHoldButton(
         resetBtn,
@@ -605,10 +629,8 @@
         () => {
           window.AdaptiveAI.resetAll();
           window.RoboAudio.tap();
-          this.applySelectedAgeUI(window.AdaptiveAI.state.selectedAge, true);
-          this.renderParentReport();
           this.startSleepTimer(0);
-          this.refreshHomeBadges();
+          syncAllUIFromState();
           const msg = document.getElementById('saveTransferMsg');
           if (msg) msg.textContent = '🗑️ データを さいしょの じょうたいに もどしました';
           const box = document.getElementById('saveCodeBox');
@@ -626,6 +648,7 @@
           window.RoboAudio.correct();
           window.AdaptiveAI.setSleepTimerMinutes(15);
           this.startSleepTimer(15);
+          if (window.AdaptiveAI.state.soundOn) window.RoboAudio.playBgm('title');
         }
       );
 
@@ -708,13 +731,7 @@
           const res = window.AdaptiveAI.importSaveCode(codeBox.value);
           if (res.ok) {
             window.RoboAudio.correct();
-            window.RoboAudio.setSoundEnabled(window.AdaptiveAI.state.soundOn);
-            window.RoboVoice.enabled = window.AdaptiveAI.state.voiceOn;
-            syncAudioButtons();
-            this.applySelectedAgeUI(window.AdaptiveAI.state.selectedAge || '4', true);
-            this.renderParentReport();
-            this.restoreSleepTimer();
-            this.refreshHomeBadges();
+            syncAllUIFromState();
             if (trMsg) trMsg.textContent = '✅ データを ふくげんしました！';
           } else {
             window.RoboAudio.gentleHint();
@@ -839,7 +856,7 @@
         listEl.innerHTML = '';
         stops.forEach((stop, idx) => {
           const isCurrent = idx === ps.currentIdx;
-          const isReached = idx <= ps.currentIdx || ps.lap > 1;
+          const isReached = idx <= ps.currentIdx;
           const tr = unclaimedByStop[stop.id];
           const row = document.createElement('div');
           row.className = 'planet-node' + (isCurrent ? ' current' : '') + (isReached ? ' reached' : '');

@@ -1577,12 +1577,12 @@ button:active {
 .rep-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.8rem;
+  gap: 5px;
+  font-size: 0.75rem;
 }
 
 .rep-label {
-  width: 125px;
+  width: 112px;
   font-weight: 800;
   flex-shrink: 0;
 }

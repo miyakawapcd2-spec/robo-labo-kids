@@ -95,6 +95,9 @@
             });
           });
           this.state.coopStats = Object.assign(def.coopStats, parsed.coopStats || {});
+          if (typeof this.state.stars !== 'number' || !Number.isFinite(this.state.stars) || this.state.stars < 0) {
+            this.state.stars = def.stars;
+          }
           if (!Array.isArray(this.state.dailyStamps)) this.state.dailyStamps = [];
           if (typeof this.state.zukanQuizClears !== 'number') this.state.zukanQuizClears = 0;
           if (!Array.isArray(this.state.badges)) this.state.badges = [];
@@ -109,6 +112,13 @@
           }
           if (!Array.isArray(this.state.robots) || this.state.robots.length < 2) {
             this.state.robots = def.robots;
+          } else {
+            this.state.robots = [0, 1].map((idx) => {
+              const curR = this.state.robots[idx];
+              return (curR && typeof curR === 'object' && !Array.isArray(curR))
+                ? Object.assign({}, def.robots[idx], curR)
+                : def.robots[idx];
+            });
           }
           if (!this.state.unlocked || typeof this.state.unlocked !== 'object') {
             this.state.unlocked = def.unlocked;
@@ -421,10 +431,18 @@
         if (
           !parsed ||
           typeof parsed !== 'object' ||
+          Array.isArray(parsed) ||
           !parsed.skills ||
           typeof parsed.skills !== 'object' ||
+          Array.isArray(parsed.skills) ||
           !Array.isArray(parsed.robots) ||
-          parsed.robots.length < 2
+          parsed.robots.length < 2 ||
+          !parsed.robots[0] ||
+          typeof parsed.robots[0] !== 'object' ||
+          Array.isArray(parsed.robots[0]) ||
+          !parsed.robots[1] ||
+          typeof parsed.robots[1] !== 'object' ||
+          Array.isArray(parsed.robots[1])
         ) {
           return { ok: false, error: 'コードが ただしくありません' };
         }

@@ -1359,52 +1359,55 @@
         });
       } else if (st.kind === 'money_change') {
         const emTxt = st.items.map((it) => it.emoji).join(' ');
-        ctx.font = isTab ? '40px sans-serif' : '28px sans-serif';
+        const topRow = st.showHint ? 0.30 : 0.38;
+        const lblRow = st.showHint ? 0.62 : 0.76;
+        ctx.font = isTab ? '38px sans-serif' : '26px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(emTxt, cb.x + cb.w * 0.24, cb.y + cb.h * 0.38);
+        ctx.fillText(emTxt, cb.x + cb.w * 0.24, cb.y + cb.h * topRow);
 
         ctx.fillStyle = '#ffd600';
-        ctx.font = isTab ? '900 21px sans-serif' : '900 15px sans-serif';
-        ctx.fillText(`${st.targetPrice}えん`, cb.x + cb.w * 0.24, cb.y + cb.h * 0.76);
+        ctx.font = isTab ? '900 20px sans-serif' : '900 15px sans-serif';
+        ctx.fillText(`${st.targetPrice}えん`, cb.x + cb.w * 0.24, cb.y + cb.h * lblRow);
 
         ctx.fillStyle = '#80f0ff';
         ctx.font = isTab ? '900 22px sans-serif' : '900 16px sans-serif';
-        ctx.fillText('→', cb.x + cb.w * 0.50, cb.y + cb.h * 0.5);
+        ctx.fillText('→', cb.x + cb.w * 0.50, cb.y + cb.h * (st.showHint ? 0.44 : 0.5));
 
-        const coinR = Math.min(isTab ? 28 : 21, cb.h * 0.28);
+        const coinR = Math.min(isTab ? 26 : 19, cb.h * 0.24);
+        const coinY = cb.y + cb.h * (st.showHint ? 0.32 : 0.42);
         if (st.paidCoins.length === 2) {
-          drawYenCoin(ctx, cb.x + cb.w * 0.70, cb.y + cb.h * 0.42, coinR * 0.85, st.paidCoins[0]);
-          drawYenCoin(ctx, cb.x + cb.w * 0.84, cb.y + cb.h * 0.42, coinR * 0.85, st.paidCoins[1]);
+          drawYenCoin(ctx, cb.x + cb.w * 0.70, coinY, coinR * 0.85, st.paidCoins[0]);
+          drawYenCoin(ctx, cb.x + cb.w * 0.84, coinY, coinR * 0.85, st.paidCoins[1]);
         } else {
-          drawYenCoin(ctx, cb.x + cb.w * 0.76, cb.y + cb.h * 0.42, coinR, st.paidCoins[0]);
+          drawYenCoin(ctx, cb.x + cb.w * 0.76, coinY, coinR, st.paidCoins[0]);
         }
         ctx.fillStyle = '#ffffff';
         ctx.font = isTab ? '900 16px sans-serif' : '900 12px sans-serif';
-        ctx.fillText(`${st.paidVal}えん だす`, cb.x + cb.w * 0.77, cb.y + cb.h * 0.78);
+        ctx.fillText(`${st.paidVal}えん だす`, cb.x + cb.w * 0.77, cb.y + cb.h * lblRow);
 
         if (st.showHint) {
           ctx.fillStyle = '#69f0ae';
-          ctx.font = '900 13px sans-serif';
-          ctx.fillText(`ヒント: ${st.paidVal} - ${st.targetPrice} = ?`, cb.x + cb.w * 0.5, cb.y + cb.h - 10);
+          ctx.font = '900 12.5px sans-serif';
+          ctx.fillText(`ヒント: ${st.paidVal} - ${st.targetPrice} = ?`, cb.x + cb.w * 0.5, cb.y + cb.h - 11);
         }
       } else if (isPay) {
         const emTxt = st.items.map((it) => it.emoji).join(' ');
         const nmTxt = st.items.length > 1
           ? `${st.items[0].name} ＋ ${st.items[1].name}`
           : st.items[0].name;
-        ctx.font = isTab ? '42px sans-serif' : '30px sans-serif';
+        ctx.font = isTab ? '38px sans-serif' : '28px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(emTxt, cb.x + (isTab ? 62 : 44), cb.y + cb.h * 0.5);
+        ctx.fillText(emTxt, cb.x + (isTab ? 56 : 42), cb.y + cb.h * 0.5, isTab ? 88 : 62);
 
         ctx.fillStyle = '#ffffff';
         ctx.font = isTab ? '900 18px sans-serif' : '900 13px sans-serif';
-        ctx.fillText(nmTxt, cb.x + cb.w * 0.58, cb.y + cb.h * 0.34);
+        ctx.fillText(nmTxt, cb.x + cb.w * 0.61, cb.y + cb.h * 0.34, cb.w * 0.66);
 
         ctx.fillStyle = '#ffd600';
-        ctx.font = isTab ? '900 26px sans-serif' : '900 20px sans-serif';
-        ctx.fillText(`ねだん：${st.targetPrice}えん`, cb.x + cb.w * 0.58, cb.y + cb.h * 0.72);
+        ctx.font = isTab ? '900 25px sans-serif' : '900 19px sans-serif';
+        ctx.fillText(`ねだん：${st.targetPrice}えん`, cb.x + cb.w * 0.61, cb.y + cb.h * 0.72, cb.w * 0.66);
       }
       ctx.restore();
 
