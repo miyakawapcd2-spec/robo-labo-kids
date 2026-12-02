@@ -332,6 +332,13 @@
       this.particles.burst(bx || this.w / 2, by || this.h * 0.4, '#ffd600', this.comboCount >= 2 ? 38 : 28, 280);
       this.particles.burst(bx || this.w / 2, by || this.h * 0.4, '#00e5ff', 18, 220);
       this.particles.confetti(this.w, this.h, this.comboCount >= 2 ? 36 : 20);
+      if ((res.leveledUp || this.wave === TOTAL_WAVES - 1) && typeof this.particles.firework === 'function') {
+        this.particles.firework(this.w * 0.34, this.h * 0.30, 32);
+        this.particles.firework(this.w * 0.66, this.h * 0.34, 32);
+      }
+      if (this.modeState && (this.modeState.kind === 'clock_set' || this.modeState.kind === 'clock_choice')) {
+        this.modeState.rocketLaunchAt = performance.now();
+      }
       this.particles.popText(bx || this.w / 2, (by || this.h * 0.4) - 20, res.leveledUp ? 'LEVEL UP!! ⭐' : (this.comboCount >= 2 ? `${this.comboCount}れんぞく！ ⭐+1` : 'ナイス！ ⭐+1'), '#ffd600');
       this.roboAnim = { pose: 'happy', timer: 0.9 };
 
@@ -1026,6 +1033,49 @@
           ctx.restore();
         }
       }
+
+      // クリア時のミニロケット飛翔演出
+      if (st.rocketLaunchAt) {
+        const dtL = Math.max(0, (performance.now() - st.rocketLaunchAt) / 1000);
+        if (dtL < 2.2) {
+          const p = Math.min(1, dtL / 0.85);
+          const ease = p * p * (3 - 2 * p);
+          const rkx = st.clockX + st.clockR * 0.72 + ease * 36;
+          const rky = (st.clockY + st.clockR * 0.45) - ease * (this.h * 0.82);
+          ctx.save();
+          ctx.translate(rkx, rky);
+          ctx.rotate(0.28);
+          const flH = 18 + Math.sin(t * 45) * 6;
+          const fg = ctx.createLinearGradient(0, 14, 0, 14 + flH);
+          fg.addColorStop(0, '#ffffff');
+          fg.addColorStop(0.45, '#ffd600');
+          fg.addColorStop(1, 'rgba(255, 61, 87, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.moveTo(-7, 14);
+          ctx.lineTo(0, 14 + flH);
+          ctx.lineTo(7, 14);
+          ctx.closePath();
+          ctx.fill();
+          // ロケット本体
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 10, 17, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ff3d57';
+          ctx.beginPath();
+          ctx.moveTo(-8, -7);
+          ctx.lineTo(0, -24);
+          ctx.lineTo(8, -7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#00e5ff';
+          ctx.beginPath();
+          ctx.arc(0, -2, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
     },
 
     /* =======================================================================
@@ -1263,6 +1313,8 @@
             return;
           }
           st.paidCoins.push(val);
+          if (!st.coinAnims) st.coinAnims = [];
+          st.coinAnims.push({ bornAt: performance.now() });
           window.RoboAudio.pop(Math.min(10, st.paidCoins.length));
         });
       });
@@ -1273,6 +1325,7 @@
           if (st.locked) return;
           if (st.paidCoins.length > 0) {
             st.paidCoins.pop();
+            if (st.coinAnims) st.coinAnims.pop();
             window.RoboAudio.tap();
           }
         });
@@ -1419,20 +1472,29 @@
         const trayW = cb.w;
 
         ctx.save();
-        window.RoboRenderer.roundRectPath(ctx, cb.x, trayTop, trayW, trayH, 16);
-        ctx.fillStyle = 'rgba(8, 16, 40, 0.85)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#4dd0e1';
-        ctx.stroke();
-
         const totalPaid = st.paidCoins.reduce((a, b) => a + b, 0);
         const matchOk = totalPaid === st.targetPrice;
+
+        window.RoboRenderer.roundRectPath(ctx, cb.x, trayTop, trayW, trayH, 16);
+        const tg = ctx.createLinearGradient(cb.x, trayTop, cb.x, trayTop + trayH);
+        tg.addColorStop(0, matchOk ? 'rgba(12, 58, 46, 0.92)' : 'rgba(14, 28, 66, 0.90)');
+        tg.addColorStop(1, 'rgba(6, 13, 34, 0.94)');
+        ctx.fillStyle = tg;
+        ctx.fill();
+        ctx.lineWidth = matchOk ? 3 : 2.2;
+        ctx.strokeStyle = matchOk ? '#00e676' : '#4dd0e1';
+        ctx.stroke();
+
+        // レジカウンター上部ハイライトライン
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        window.RoboRenderer.roundRectPath(ctx, cb.x + 8, trayTop + 3, trayW - 16, 4, 2);
+        ctx.fill();
+
         ctx.fillStyle = matchOk ? '#69f0ae' : (totalPaid > st.targetPrice ? '#ff80ab' : '#ffd600');
         ctx.font = isTab ? '900 18px sans-serif' : '900 14px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`いれた おかね：${totalPaid}えん`, cb.x + trayW * 0.5, trayTop + 16);
+        ctx.fillText(`いれた おかね：${totalPaid}えん`, cb.x + trayW * 0.5, trayTop + 17);
 
         if (st.paidCoins.length === 0) {
           ctx.fillStyle = '#90caf9';
@@ -1443,6 +1505,7 @@
           const rows = Math.ceil(st.paidCoins.length / 7);
           const maxR = rows > 1 ? Math.min(18, (trayH - 34) / 4.4) : Math.min(24, (trayH - 34) * 0.44);
           const cr = Math.max(11, Math.min(maxR, (trayW - 24) / (perRow * 2.3)));
+          const nowMs = performance.now();
           st.paidCoins.forEach((denom, idx) => {
             const rowIdx = Math.floor(idx / 7);
             const colIdx = idx % 7;
@@ -1450,8 +1513,19 @@
             const startX = cb.x + (trayW - (rowLen - 1) * (cr * 2.2)) * 0.5;
             const cxp = startX + colIdx * (cr * 2.2);
             const bodyH = Math.max(24, trayH - 30);
-            const cyp = trayTop + 28 + (rowIdx + 0.5) * (bodyH / rows);
-            drawYenCoin(ctx, cxp, cyp, cr, denom);
+            const targetY = trayTop + 28 + (rowIdx + 0.5) * (bodyH / rows);
+            const anim = st.coinAnims && st.coinAnims[idx];
+            let cyp = targetY;
+            let drawR = cr;
+            if (anim) {
+              const p = Math.min(1, Math.max(0, (nowMs - anim.bornAt) / 320));
+              if (p < 1) {
+                const bounce = p < 0.7 ? Math.pow(1 - p / 0.7, 2) : Math.sin(((p - 0.7) / 0.3) * Math.PI) * 0.22;
+                cyp = targetY - bounce * 22;
+                drawR = cr * (1 + Math.sin(p * Math.PI) * 0.14);
+              }
+            }
+            drawYenCoin(ctx, cxp, cyp, drawR, denom);
           });
         }
         ctx.restore();

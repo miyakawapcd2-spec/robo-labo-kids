@@ -34,7 +34,21 @@
     zukan_airobo: './img/zukan_airobo.webp',
     zukan_volcano: './img/zukan_volcano.webp',
     zukan_aurora: './img/zukan_aurora.webp',
-    zukan_solarpower: './img/zukan_solarpower.webp'
+    zukan_solarpower: './img/zukan_solarpower.webp',
+    card_math: './img/card_math.webp',
+    card_shape: './img/card_shape.webp',
+    card_logic: './img/card_logic.webp',
+    card_word: './img/card_word.webp',
+    card_clock: './img/card_clock.webp',
+    card_money: './img/card_money.webp',
+    planet_earth: './img/planet_earth.webp',
+    planet_moon: './img/planet_moon.webp',
+    planet_mars: './img/planet_mars.webp',
+    planet_jupiter: './img/planet_jupiter.webp',
+    planet_saturn: './img/planet_saturn.webp',
+    planet_uranus: './img/planet_uranus.webp',
+    planet_neptune: './img/planet_neptune.webp',
+    planet_galaxy: './img/planet_galaxy.webp'
   };
 
   const RoboAssets = {
@@ -215,24 +229,45 @@
     ctx.fillStyle = gradOrFill;
     ctx.fill();
     ctx.lineJoin = 'round';
-    ctx.lineWidth = lineWidth;
+    ctx.lineWidth = Math.max(1.2, lineWidth * 0.78);
     ctx.strokeStyle = outlineColor;
     ctx.stroke();
 
-    // 上辺・左上エッジのシャープなメタリックリムライト
-    if (pts.length >= 3 && rimColor) {
+    // 上辺・左上エッジのシャープなメタリックリムライト＋斜め45°グロッシー光沢バンド
+    if (pts.length >= 3) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const [px, py] of pts) {
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+      }
       ctx.save();
       polyPath(ctx, pts);
       ctx.clip();
-      ctx.beginPath();
-      const edgeCount = Math.min(pts.length - 1, Math.max(2, Math.ceil(pts.length * 0.45)));
-      ctx.moveTo(pts[0][0], pts[0][1] + 0.8);
-      for (let i = 1; i <= edgeCount; i++) {
-        ctx.lineTo(pts[i][0], pts[i][1] + 0.8);
+      // 斜め45°の柔らかなグロッシー光沢
+      const wSpan = maxX - minX;
+      const hSpan = maxY - minY;
+      if (wSpan > 8 && hSpan > 8) {
+        const gloss = ctx.createLinearGradient(minX, minY, maxX, maxY);
+        gloss.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+        gloss.addColorStop(0.32, 'rgba(255, 255, 255, 0.16)');
+        gloss.addColorStop(0.46, 'rgba(255, 255, 255, 0.04)');
+        gloss.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = gloss;
+        ctx.fillRect(minX, minY, wSpan, hSpan);
       }
-      ctx.strokeStyle = rimColor;
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
+      if (rimColor) {
+        ctx.beginPath();
+        const edgeCount = Math.min(pts.length - 1, Math.max(2, Math.ceil(pts.length * 0.45)));
+        ctx.moveTo(pts[0][0], pts[0][1] + 0.8);
+        for (let i = 1; i <= edgeCount; i++) {
+          ctx.lineTo(pts[i][0], pts[i][1] + 0.8);
+        }
+        ctx.strokeStyle = rimColor;
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -245,16 +280,19 @@
       stops.forEach((c, idx) => g.addColorStop(idx / (stops.length - 1), c));
       return g;
     }
+    const bounceTint = mixColor(rp.main, '#80f0ff', 0.35);
     if (dir >= 0) {
-      g.addColorStop(0, rp.highlight);
-      g.addColorStop(0.28, rp.main);
-      g.addColorStop(0.75, rp.sub);
-      g.addColorStop(1, rp.deep);
+      g.addColorStop(0.0, rp.highlight);
+      g.addColorStop(0.22, rp.bright || rp.main);
+      g.addColorStop(0.54, rp.main);
+      g.addColorStop(0.84, rp.deep);
+      g.addColorStop(1.0, bounceTint);
     } else {
-      g.addColorStop(0, rp.deep);
-      g.addColorStop(0.25, rp.sub);
-      g.addColorStop(0.72, rp.main);
-      g.addColorStop(1, rp.highlight);
+      g.addColorStop(0.0, bounceTint);
+      g.addColorStop(0.16, rp.deep);
+      g.addColorStop(0.46, rp.main);
+      g.addColorStop(0.78, rp.bright || rp.main);
+      g.addColorStop(1.0, rp.highlight);
     }
     return g;
   }
@@ -411,8 +449,17 @@
     ctx.translate(cx, cy);
     ctx.scale(scale * equipBounce, scale * equipBounce);
 
-    // 0. 接地ホログラムシャドウ＆足元光彩
+    // 0. 接地ホログラムシャドウ＆足元光彩（二重回転リング＋上昇光粒＋背面リムオーラ）
     ctx.save();
+    const auraGrad = ctx.createRadialGradient(0, -14, 14, 0, -14, 86);
+    auraGrad.addColorStop(0, 'rgba(0, 229, 255, 0.20)');
+    auraGrad.addColorStop(0.65, 'rgba(0, 180, 255, 0.07)');
+    auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = auraGrad;
+    ctx.beginPath();
+    ctx.arc(0, -14, 86, 0, Math.PI * 2);
+    ctx.fill();
+
     const shGrad = ctx.createRadialGradient(0, 88, 6, 0, 88, 56);
     shGrad.addColorStop(0, 'rgba(0, 0, 0, 0.56)');
     shGrad.addColorStop(0.65, 'rgba(4, 12, 30, 0.28)');
@@ -422,13 +469,39 @@
     ctx.ellipse(0, 88, 54, 12, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (thrust || ef > 0) {
-      ctx.strokeStyle = rp.glow;
-      ctx.globalAlpha = thrust ? 0.55 : ef * 0.8;
-      ctx.lineWidth = 2;
+    // 回転二重ホロリング
+    ctx.save();
+    ctx.translate(0, 88);
+    ctx.scale(1, 0.24);
+    ctx.rotate(t * 1.1);
+    ctx.strokeStyle = rp.glow;
+    ctx.globalAlpha = thrust ? 0.78 : (0.38 + ef * 0.45);
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([16, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 48, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.rotate(-t * 2.1);
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = thrust ? 0.65 : 0.28;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([9, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 常時上昇するホロ光粒パーティクル
+    for (let pi = 0; pi < 5; pi++) {
+      const prog = ((t * 0.65 + pi * 0.2) % 1);
+      const px = Math.sin(pi * 2.3 + t * 2.2) * 34;
+      const py = 84 - prog * 46;
+      ctx.fillStyle = pi % 2 === 0 ? rp.glow : '#ffd600';
+      ctx.globalAlpha = (1 - prog) * 0.55;
       ctx.beginPath();
-      ctx.ellipse(0, 88, 46, 9.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(px, py, 2.0 * (1 - prog * 0.5), 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
 
@@ -931,7 +1004,9 @@
 
     // 4. 上半身（胴体＋腕＋頭＋ビーム演出）
     ctx.save();
+    const breathScale = 1 + Math.sin(t * 2.8) * 0.015;
     ctx.translate(0, bob);
+    ctx.scale(breathScale, 2 - breathScale);
 
     // 首シリンダー＆襟ガード
     roundRectPath(ctx, -12, -35, 24, 14, 4);
@@ -1685,10 +1760,17 @@
     ctx.strokeStyle = rp.outline;
     ctx.stroke();
 
-    // バイザー内側の斜めガラス光沢
+    // バイザー内側の斜めガラス光沢＋シアン光スキャンライン
     ctx.save();
     polyPath(ctx, visorPts);
     ctx.clip();
+    const scanX = ((t * 1.45) % 2.4) * 32 - 36;
+    const scanG = ctx.createLinearGradient(scanX - 10, 0, scanX + 10, 0);
+    scanG.addColorStop(0, 'rgba(0, 229, 255, 0)');
+    scanG.addColorStop(0.5, 'rgba(0, 229, 255, 0.42)');
+    scanG.addColorStop(1, 'rgba(0, 229, 255, 0)');
+    ctx.fillStyle = scanG;
+    ctx.fillRect(-24, -12, 48, 24);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
     polyPath(ctx, [[-24, -13], [-4, -13], [-16, 12], [-26, 12]]);
     ctx.fill();
@@ -2231,6 +2313,27 @@
       }
     }
 
+    firework(cx, cy, count = 36) {
+      const cols = ['#ffd600', '#00e5ff', '#ff4081', '#00e676', '#ffffff', '#ff9100'];
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.15;
+        const ring = i % 2 === 0 ? 1 : 0.62;
+        const spd = (190 + Math.random() * 110) * ring;
+        this.items.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 35,
+          r: (3.2 + Math.random() * 3.4) * (i % 3 === 0 ? 1.25 : 1),
+          life: 0.78 + Math.random() * 0.42,
+          maxLife: 1.2,
+          color: cols[i % cols.length],
+          gravity: 135,
+          star: i % 4 === 0
+        });
+      }
+    }
+
     popText(x, y, text, color = '#ffd600') {
       this.texts.push({ x, y, text, color, life: 0.95, maxLife: 0.95 });
     }
@@ -2256,10 +2359,14 @@
       for (const p of this.items) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        if (p.star) {
+          drawStarShape(ctx, p.x, p.y, 4, p.r * 1.5, p.r * 0.65, p.color);
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
       for (const ft of this.texts) {

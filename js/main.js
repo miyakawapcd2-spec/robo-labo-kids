@@ -839,7 +839,9 @@
       const ttlEl = document.getElementById('planetStripTitle');
       const dotsEl = document.getElementById('planetStripDots');
       const trEl = document.getElementById('planetTreasureDot');
-      if (emEl) emEl.textContent = ps.currentStop.emoji;
+      if (emEl) {
+        emEl.innerHTML = `<img class="pm-planet-img" src="./img/planet_${ps.currentStop.id}.webp" alt="" width="34" height="34">`;
+      }
       if (ttlEl) ttlEl.textContent = `${ps.lap}しゅうめ：${ps.currentStop.name}`;
       if (trEl) trEl.classList.toggle('hidden', ps.unclaimedKeys.length === 0);
       if (dotsEl) {
@@ -870,7 +872,7 @@
           const isReached = idx <= ps.currentIdx;
           const tr = unclaimedByStop[stop.id];
           const row = document.createElement('div');
-          row.className = 'planet-node' + (isCurrent ? ' current' : '') + (isReached ? ' reached' : '');
+          row.className = 'planet-node ' + (idx % 2 === 0 ? 'pn-side-l' : 'pn-side-r') + (isCurrent ? ' current' : '') + (isReached ? ' reached' : '');
 
           let treasureHtml = '';
           if (stop.bonus > 0) {
@@ -884,9 +886,12 @@
           }
 
           row.innerHTML = `
-            <div class="pn-icon">${stop.emoji}</div>
+            <div class="pn-icon">
+              <img class="pn-planet-img" src="./img/planet_${stop.id}.webp" alt="" width="46" height="46">
+              ${isCurrent ? '<span class="pn-rocket-badge">🚀</span>' : ''}
+            </div>
             <div class="pn-body">
-              <div class="pn-name">${stop.name}${isCurrent ? ' 🚀' : ''}</div>
+              <div class="pn-name">${stop.name}</div>
               <div class="pn-desc">${stop.desc}</div>
             </div>
             <div class="pn-right">${treasureHtml}</div>
@@ -905,6 +910,12 @@
             });
           }
           listEl.appendChild(row);
+          if (idx < stops.length - 1) {
+            const conn = document.createElement('div');
+            conn.className = 'pn-route-connector' + (idx + 1 <= ps.currentIdx ? ' reached' : '') + (idx % 2 === 0 ? ' slant-r' : ' slant-l');
+            conn.innerHTML = '<span class="pn-route-line"></span><span class="pn-route-dot"></span>';
+            listEl.appendChild(conn);
+          }
         });
       }
 
@@ -1131,21 +1142,36 @@
       cv.height = Math.round(logicalH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const drawHoloBase = (x, y, rX) => {
+      const drawHoloBase = (x, y, rX, tSec) => {
         ctx.save();
         const g = ctx.createRadialGradient(x, y, 4, x, y, rX);
-        g.addColorStop(0, 'rgba(0, 229, 255, 0.32)');
-        g.addColorStop(0.65, 'rgba(0, 200, 255, 0.10)');
+        g.addColorStop(0, 'rgba(0, 229, 255, 0.36)');
+        g.addColorStop(0.65, 'rgba(0, 200, 255, 0.12)');
         g.addColorStop(1, 'rgba(0, 200, 255, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.ellipse(x, y, rX, 13, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
-        ctx.lineWidth = 1.6;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(1, 0.25);
+        ctx.rotate(tSec * 1.15);
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.65)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([20, 14]);
         ctx.beginPath();
-        ctx.ellipse(x, y, rX * 0.82, 9.5, 0, 0, Math.PI * 2);
+        ctx.arc(0, 0, rX * 0.86, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.rotate(-tSec * 2.2);
+        ctx.strokeStyle = 'rgba(255, 214, 0, 0.6)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 16]);
+        ctx.beginPath();
+        ctx.arc(0, 0, rX * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
         ctx.restore();
       };
 
@@ -1164,16 +1190,17 @@
             if (this.heroPoseTimer <= 0) this.heroPose = 'idle';
           }
           ctx.clearRect(0, 0, logicalW, logicalH);
+          const tSec = now * 0.001;
           const age = window.AdaptiveAI.state.selectedAge;
           if (age === 'coop') {
-            drawHoloBase(102, 214, 54);
-            drawHoloBase(218, 214, 54);
-            window.RoboRenderer.drawRobot(ctx, 102, 138, 0.85, window.AdaptiveAI.state.robots[0], { time: now * 0.001, pose: this.heroPose });
-            window.RoboRenderer.drawRobot(ctx, 218, 138, 0.85, window.AdaptiveAI.state.robots[1], { time: now * 0.001 + 0.8, pose: this.heroPose });
+            drawHoloBase(102, 214, 54, tSec);
+            drawHoloBase(218, 214, 54, tSec + 0.9);
+            window.RoboRenderer.drawRobot(ctx, 102, 138, 0.85, window.AdaptiveAI.state.robots[0], { time: tSec, pose: this.heroPose });
+            window.RoboRenderer.drawRobot(ctx, 218, 138, 0.85, window.AdaptiveAI.state.robots[1], { time: tSec + 0.8, pose: this.heroPose });
           } else {
-            drawHoloBase(160, 228, 74);
+            drawHoloBase(160, 228, 74, tSec);
             const cfg = window.AdaptiveAI.getCurrentRobot(age);
-            window.RoboRenderer.drawRobot(ctx, 160, 136, 1.05, cfg, { time: now * 0.001, pose: this.heroPose });
+            window.RoboRenderer.drawRobot(ctx, 160, 136, 1.05, cfg, { time: tSec, pose: this.heroPose });
           }
         } else {
           last = now;

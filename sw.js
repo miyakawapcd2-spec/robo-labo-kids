@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robo-labo-kids-v22-voice-resilience';
+const CACHE_NAME = 'robo-labo-kids-v23-visual-upgrade';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -48,7 +48,21 @@ const CORE_ASSETS = [
   './img/zukan_airobo.webp',
   './img/zukan_volcano.webp',
   './img/zukan_aurora.webp',
-  './img/zukan_solarpower.webp'
+  './img/zukan_solarpower.webp',
+  './img/card_math.webp',
+  './img/card_shape.webp',
+  './img/card_logic.webp',
+  './img/card_word.webp',
+  './img/card_clock.webp',
+  './img/card_money.webp',
+  './img/planet_earth.webp',
+  './img/planet_moon.webp',
+  './img/planet_mars.webp',
+  './img/planet_jupiter.webp',
+  './img/planet_saturn.webp',
+  './img/planet_uranus.webp',
+  './img/planet_neptune.webp',
+  './img/planet_galaxy.webp'
 ];
 
 self.addEventListener('install', (event) => {

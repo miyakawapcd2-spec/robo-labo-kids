@@ -2720,3 +2720,303 @@ button:active {
   color: #e3f2fd;
   line-height: 1.5;
 }
+
+/* ==================== v23: ぷっくり3D立体UI＆タイトル強化＆S字宇宙すごろくマップ ==================== */
+.hero-stage {
+  background:
+    radial-gradient(circle at 26% 48%, rgba(0, 229, 255, 0.28), transparent 58%),
+    radial-gradient(circle at 78% 24%, rgba(255, 71, 126, 0.16), transparent 52%),
+    linear-gradient(145deg, rgba(22, 46, 100, 0.84), rgba(10, 20, 52, 0.92));
+  border: 2px solid rgba(128, 240, 255, 0.56);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -4px 12px rgba(0, 0, 0, 0.45),
+    0 10px 26px rgba(0, 0, 0, 0.45),
+    0 0 22px rgba(0, 225, 255, 0.18);
+}
+
+.tap-hint-bubble {
+  animation: tapHintBounce 2.1s ease-in-out infinite;
+  border: 1.5px solid #ffffff;
+}
+
+@keyframes tapHintBounce {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-4px); }
+}
+
+.title-main {
+  text-shadow:
+    0 2px 0 #07122a,
+    0 4px 0 #040a1a,
+    0 0 18px rgba(0, 225, 255, 0.55);
+}
+
+.t-robo {
+  background: linear-gradient(110deg, #80f0ff 0%, #00e5ff 36%, #ffffff 50%, #00e5ff 64%, #4dd0e1 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 #06132b) drop-shadow(0 0 12px rgba(0, 229, 255, 0.5));
+  animation: titleShimmer 4.5s ease-in-out infinite;
+}
+
+@keyframes titleShimmer {
+  0%, 100% { background-position: 100% 50%; }
+  50% { background-position: 0% 50%; }
+}
+
+/* ぷっくりトイ立体感（ミッションカード・年齢タブ・ドック・操作ボタン共通） */
+.mission-card {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.25),
+    0 6px 0 rgba(4, 10, 26, 0.65),
+    0 10px 20px rgba(0, 0, 0, 0.32);
+  transition: transform 0.12s cubic-bezier(0.2, 1.4, 0.4, 1), box-shadow 0.12s ease;
+}
+
+.mission-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 46%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.mission-card:active {
+  transform: translateY(3px) scale(0.985);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.25),
+    0 2px 0 rgba(4, 10, 26, 0.65),
+    0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+.mc-icon {
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 4px 10px rgba(0, 0, 0, 0.42);
+  background: #0a1432;
+}
+
+.mc-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mc-lv {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+    0 3px 0 #b26a00;
+}
+
+.age-tab,
+.dock-btn,
+.btn-primary,
+.mega-start-btn,
+.money-coin-btn,
+.money-pay-btn,
+.clock-step-btn,
+.clock-fire-btn,
+.planet-treasure-btn {
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 4px 0 rgba(5, 10, 28, 0.62),
+    0 7px 14px rgba(0, 0, 0, 0.28);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.age-tab:active,
+.dock-btn:active,
+.btn-primary:active,
+.mega-start-btn:active,
+.money-coin-btn:active,
+.money-pay-btn:active,
+.clock-step-btn:active,
+.clock-fire-btn:active,
+.planet-treasure-btn:active {
+  transform: translateY(2px) scale(0.96);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 1px 0 rgba(5, 10, 28, 0.65);
+}
+
+/* ホーム惑星バナーの3D小惑星サムネ */
+.pm-emoji {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(128, 240, 255, 0.65);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
+  background: #091128;
+}
+
+.pm-planet-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* わくせいマップ「宇宙S字すごろく航路」 */
+.planet-map-list {
+  background:
+    radial-gradient(circle at 20% 18%, rgba(0, 229, 255, 0.14), transparent 42%),
+    radial-gradient(circle at 82% 72%, rgba(179, 136, 255, 0.14), transparent 46%),
+    linear-gradient(180deg, rgba(7, 14, 38, 0.92), rgba(13, 24, 62, 0.95));
+  border: 1.5px solid rgba(128, 240, 255, 0.3);
+  border-radius: 18px;
+  padding: 10px 8px;
+  gap: 0;
+  align-items: stretch;
+}
+
+.planet-node {
+  position: relative;
+  border-radius: 18px;
+  padding: 8px 10px;
+  transition: transform 0.15s ease;
+}
+
+.planet-node.pn-side-l {
+  margin-right: 12px;
+}
+
+.planet-node.pn-side-r {
+  margin-left: 12px;
+}
+
+.pn-icon {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pn-planet-img {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+  background: #091128;
+}
+
+.planet-node.reached .pn-planet-img {
+  border-color: #80f0ff;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.55);
+}
+
+.planet-node.current .pn-planet-img {
+  border-color: #ffd600;
+  box-shadow: 0 0 16px rgba(255, 214, 0, 0.78);
+  animation: planetFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes planetFloat {
+  0%, 100% { transform: translateY(0) scale(1.03); }
+  50% { transform: translateY(-3px) scale(1.06); }
+}
+
+.pn-rocket-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  font-size: 0.92rem;
+  background: linear-gradient(135deg, #ff9100, #ffd600);
+  border: 1.5px solid #ffffff;
+  border-radius: 999px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  animation: pulseBadge 1.2s ease-in-out infinite;
+}
+
+.pn-route-connector {
+  position: relative;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.pn-route-line {
+  width: 4px;
+  height: 18px;
+  border-radius: 99px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(144, 202, 249, 0.45) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+.pn-route-connector.slant-r .pn-route-line {
+  transform: rotate(-18deg);
+}
+
+.pn-route-connector.slant-l .pn-route-line {
+  transform: rotate(18deg);
+}
+
+.pn-route-connector.reached .pn-route-line {
+  background: linear-gradient(180deg, #00e5ff, #ffd600);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.8);
+}
+
+.pn-route-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(144, 202, 249, 0.5);
+}
+
+.pn-route-connector.reached .pn-route-dot {
+  background: #ffd600;
+  box-shadow: 0 0 8px #ffd600;
+}
+
+@keyframes treasureGlow {
+  0%, 100% {
+    filter: brightness(1);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.42),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+      0 4px 0 rgba(5, 10, 28, 0.62),
+      0 0 10px rgba(255, 214, 0, 0.55);
+  }
+  50% {
+    filter: brightness(1.12);
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, 0.55),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.18),
+      0 4px 0 rgba(5, 10, 28, 0.62),
+      0 0 18px rgba(255, 214, 0, 0.92);
+  }
+}
+
+.planet-treasure-btn.ready {
+  animation: treasureGlow 1.15s ease-in-out infinite;
+}
