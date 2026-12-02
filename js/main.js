@@ -216,6 +216,13 @@
     sleepDeadlineMs: 0,
     sleepTickerId: null,
     sleepLocked: false,
+    parentHoldCancelers: [],
+
+    cancelParentHolds() {
+      for (const fn of this.parentHoldCancelers) {
+        try { fn(false); } catch (_) {}
+      }
+    },
 
     init() {
       window.RoboAudio.init();
@@ -304,6 +311,7 @@
         if (window.ZukanManager.quizState) window.ZukanManager.closeQuiz();
         if (window.ZukanManager.detailItem) window.ZukanManager.closeDetail();
       }
+      this.cancelParentHolds();
       ['modal-result', 'modal-badges', 'modal-planet-map', 'modal-gacha', 'modal-parent'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
@@ -584,8 +592,11 @@
           }, 3000);
         });
         ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
-          btn.addEventListener(ev, () => cancel(false));
+          btn.addEventListener(ev, () => {
+            if (tmr !== null) cancel(false);
+          });
         });
+        this.parentHoldCancelers.push(cancel);
         return cancel;
       };
 

@@ -412,7 +412,7 @@
 
     manifest: null,
     manifestPromise: null,
-    rawPackCache: new Map(),       // speakerId -> 圧縮MP3チャンクArrayBuffer (約5MB, 非展開のため超省メモリ!)
+    rawPackCache: new Map(),       // speakerId -> 圧縮MP3チャンクArrayBuffer (約10〜11MB, 非展開のため超省メモリ!)
     packLoadPromises: new Map(),   // speakerId -> Promise<ArrayBuffer>
     dynamicRawCache: new Map(),    // key -> ArrayBuffer (最大20件)
 
@@ -422,6 +422,7 @@
     queuedJob: null,
     abortCtrl: null,
     reqCounter: 0,
+    inFlightReqId: null,
 
     lastPlayback: null,
     playbackHistory: [],
@@ -443,10 +444,15 @@
       this.checkServerStatus();
     },
 
-    async loadManifest() {
+    async loadManifest(forceReload = false) {
+      if (forceReload) {
+        this.manifest = null;
+        this.manifestPromise = null;
+      }
       if (this.manifest) return this.manifest;
       if (this.manifestPromise) return this.manifestPromise;
-      this.manifestPromise = fetch('./audio/voicepack_manifest.json')
+      const fetchOpts = forceReload ? { cache: 'no-store' } : undefined;
+      this.manifestPromise = fetch('./audio/voicepack_manifest.json', fetchOpts)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data && data.packs) {
@@ -455,36 +461,53 @@
             if (this.vvMode === 'checking' || this.vvMode === 'unavailable') {
               this.vvMode = 'offline_pack';
             }
+            return this.manifest;
           }
-          return this.manifest;
+          this.manifestPromise = null;
+          return null;
         })
-        .catch(() => null);
+        .catch(() => {
+          this.manifestPromise = null;
+          return null;
+        });
       return this.manifestPromise;
     },
 
     async ensurePackBytes(speakerId) {
       const key = String(speakerId);
       const mf = await this.loadManifest();
-      if (!mf || !mf.packs || !mf.packs[key]) return null;
+      const packInfo = mf && mf.packs && mf.packs[key];
+      if (!packInfo) return null;
 
       if (this.rawPackCache.has(key)) {
         const ab = this.rawPackCache.get(key);
+        if (!packInfo.sizeBytes || ab.byteLength === packInfo.sizeBytes) {
+          this.rawPackCache.delete(key);
+          this.rawPackCache.set(key, ab);
+          return ab;
+        }
         this.rawPackCache.delete(key);
-        this.rawPackCache.set(key, ab);
-        return ab;
       }
       if (this.packLoadPromises.has(key)) {
         return this.packLoadPromises.get(key);
       }
 
-      const p = fetch('./' + mf.packs[key].file)
+      const p = fetch('./' + packInfo.file)
         .then((r) => {
           if (!r.ok) throw new Error('pack fetch failed');
           return r.arrayBuffer();
         })
-        .then((ab) => {
+        .then(async (ab) => {
           this.packLoadPromises.delete(key);
-          // P2 #16: 展開せず圧縮ArrayBuffer(~5MB)のまま最大2話者保持し、再生する1文のみオンデマンド展開
+          const expectedSize = packInfo.sizeBytes;
+          if (expectedSize && ab.byteLength !== expectedSize) {
+            const freshMf = await this.loadManifest(true);
+            const freshInfo = freshMf && freshMf.packs && freshMf.packs[key];
+            if (!freshInfo || (freshInfo.sizeBytes && ab.byteLength !== freshInfo.sizeBytes)) {
+              return null;
+            }
+          }
+          // P2 #16: 展開せず圧縮ArrayBuffer(~10〜11MB)のまま最大2話者保持し、再生する1文のみオンデマンド展開
           if (this.rawPackCache.size >= 2) {
             const oldest = this.rawPackCache.keys().next().value;
             this.rawPackCache.delete(oldest);
@@ -590,8 +613,17 @@
       return this.activeSources.length > 0;
     },
 
+    isBusy() {
+      return (
+        this.isSpeaking() ||
+        Boolean(this.activeFinishResolve) ||
+        (this.inFlightReqId !== null && this.inFlightReqId === this.reqCounter)
+      );
+    },
+
     stop() {
       this.reqCounter++;
+      this.inFlightReqId = null;
       if (this.queuedJob) {
         this.queuedJob.resolve(false);
         this.queuedJob = null;
@@ -636,7 +668,7 @@
       const cleaned = this.cleanTextForSpeech(text);
       if (!cleaned) return Promise.resolve(false);
 
-      if (!opts.interrupt && (this.isSpeaking() || this.activeFinishResolve)) {
+      if (!opts.interrupt && this.isBusy()) {
         if (this.queuedJob) {
           this.queuedJob.resolve(false);
         }
@@ -659,112 +691,131 @@
 
     async _runSpeakJob(cleaned, spk, opts) {
       const myReq = ++this.reqCounter;
-      const ctx = RoboAudio.ensureContext();
+      this.inFlightReqId = myReq;
+      try {
+        const ctx = RoboAudio.ensureContext();
 
-      // 1. 最優先：静的バンドルされた VOICEVOX オフライン・ボイスパック（PC不要・数KBオンデマンド展開！）
-      if (ctx) {
-        if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
-          try { await ctx.resume(); } catch (_) {}
-          if (myReq !== this.reqCounter) return false;
-        }
-        const mf = await this.loadManifest();
-        const packInfo = mf && mf.packs && mf.packs[String(spk)];
-        if (packInfo && packInfo.clips) {
-          const segments = this._resolvePackSegments(cleaned, packInfo.clips);
-          if (segments) {
-            const rawPack = await this.ensurePackBytes(spk);
+        // 1. 最優先：静的バンドルされた VOICEVOX オフライン・ボイスパック（PC不要・数KBオンデマンド展開！）
+        if (ctx) {
+          if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+            try { await ctx.resume(); } catch (_) {}
             if (myReq !== this.reqCounter) return false;
-            if (rawPack) {
-              const totalClipBytes = segments.reduce((s, seg) => s + seg[1], 0);
-              const decodedList = await Promise.all(
-                segments.map(([bOff, bLen]) => ctx.decodeAudioData(rawPack.slice(bOff, bOff + bLen)))
-              );
-              if (myReq !== this.reqCounter) return false;
-              return await this._playDecodedBuffers(ctx, decodedList, cleaned, spk, totalClipBytes, 'voicevox');
-            }
           }
-        }
-
-        // 2. ローカル開発サーバー (server.py:8777) が稼働中の場合の動的 /api/tts フォールバック
-        const isLocalDevServer = window.location.protocol === 'http:' && window.location.port === '8777';
-        if (isLocalDevServer) {
-          try {
-            const cacheKey = `${spk}:${cleaned}`;
-            let wavAb = this.dynamicRawCache.get(cacheKey);
-            if (!wavAb) {
-              const ctrl = new AbortController();
-              this.abortCtrl = ctrl;
-              const res = await fetch(`/api/tts?speaker=${encodeURIComponent(spk)}&text=${encodeURIComponent(cleaned)}`, { signal: ctrl.signal });
-              if (res.ok) {
-                wavAb = await res.arrayBuffer();
-                if (this.dynamicRawCache.size >= 20) {
-                  this.dynamicRawCache.delete(this.dynamicRawCache.keys().next().value);
+          const mf = await this.loadManifest();
+          if (myReq !== this.reqCounter) return false;
+          const packInfo = mf && mf.packs && mf.packs[String(spk)];
+          if (packInfo && packInfo.clips) {
+            const segments = this._resolvePackSegments(cleaned, packInfo.clips);
+            if (segments) {
+              const rawPack = await this.ensurePackBytes(spk);
+              if (myReq !== this.reqCounter) return false;
+              const boundsOk = rawPack && segments.every(
+                ([bOff, bLen]) => bOff >= 0 && bLen > 0 && bOff + bLen <= rawPack.byteLength
+              );
+              if (boundsOk) {
+                try {
+                  const totalClipBytes = segments.reduce((s, seg) => s + seg[1], 0);
+                  const decodedList = await Promise.all(
+                    segments.map(([bOff, bLen]) => ctx.decodeAudioData(rawPack.slice(bOff, bOff + bLen)))
+                  );
+                  if (myReq !== this.reqCounter) return false;
+                  return await this._playDecodedBuffers(ctx, decodedList, cleaned, spk, totalClipBytes, 'voicevox');
+                } catch (_) {
+                  if (myReq !== this.reqCounter) return false;
                 }
-                this.dynamicRawCache.set(cacheKey, wavAb);
               }
             }
-            if (myReq !== this.reqCounter) return false;
-            if (wavAb) {
-              const decoded = await ctx.decodeAudioData(wavAb.slice(0));
+          }
+
+          // 2. ローカル開発サーバー (server.py:8777) が稼働中の場合の動的 /api/tts フォールバック
+          const isLocalDevServer = window.location.protocol === 'http:' && window.location.port === '8777';
+          if (isLocalDevServer) {
+            try {
+              const cacheKey = `${spk}:${cleaned}`;
+              let wavAb = this.dynamicRawCache.get(cacheKey);
+              if (!wavAb) {
+                const ctrl = new AbortController();
+                this.abortCtrl = ctrl;
+                const res = await fetch(`/api/tts?speaker=${encodeURIComponent(spk)}&text=${encodeURIComponent(cleaned)}`, { signal: ctrl.signal });
+                if (res.ok) {
+                  wavAb = await res.arrayBuffer();
+                  if (this.dynamicRawCache.size >= 20) {
+                    this.dynamicRawCache.delete(this.dynamicRawCache.keys().next().value);
+                  }
+                  this.dynamicRawCache.set(cacheKey, wavAb);
+                }
+              }
               if (myReq !== this.reqCounter) return false;
-              return await this._playDecodedBuffers(
-                ctx, [decoded], cleaned, spk, wavAb.byteLength, 'voicevox_server'
-              );
+              if (wavAb) {
+                const decoded = await ctx.decodeAudioData(wavAb.slice(0));
+                if (myReq !== this.reqCounter) return false;
+                return await this._playDecodedBuffers(
+                  ctx, [decoded], cleaned, spk, wavAb.byteLength, 'voicevox_server'
+                );
+              }
+            } catch (err) {
+              if (err && err.name === 'AbortError') return false;
             }
-          } catch (err) {
-            if (err && err.name === 'AbortError') return false;
           }
         }
-      }
 
-      // 3. 最終フォールバック（iOSネイティブ日本語音声 / 未知語彙向け・安全タイムアウト＆中断連動付き）
-      if ('speechSynthesis' in window && myReq === this.reqCounter) {
-        return new Promise((resolve) => {
-          let settled = false;
-          let rec = null;
-          let guardTimer = null;
-          const finish = (ok) => {
-            if (settled) return;
-            settled = true;
-            if (guardTimer !== null) {
-              clearTimeout(guardTimer);
-              guardTimer = null;
-            }
+        // 3. 最終フォールバック（iOSネイティブ日本語音声 / 未知語彙向け・安全タイムアウト＆中断連動付き）
+        if ('speechSynthesis' in window && myReq === this.reqCounter) {
+          return await new Promise((resolve) => {
+            let settled = false;
+            let rec = null;
+            let guardTimer = null;
+            const finish = (ok) => {
+              if (settled) return;
+              settled = true;
+              if (guardTimer !== null) {
+                clearTimeout(guardTimer);
+                guardTimer = null;
+              }
+              if (window.RoboLaboBGM && window.RoboLaboBGM.setDucking) {
+                window.RoboLaboBGM.setDucking(false);
+              }
+              if (rec && this.activeRecord === rec) {
+                if (ok) rec.completed = true;
+                rec.endedAt = Date.now();
+                this.activeRecord = null;
+              }
+              if (this.activeFinishResolve === finish) {
+                this.activeFinishResolve = null;
+              }
+              resolve(ok);
+              if (ok) this._flushQueueIfAny();
+            };
+            this.activeFinishResolve = finish;
             if (window.RoboLaboBGM && window.RoboLaboBGM.setDucking) {
-              window.RoboLaboBGM.setDucking(false);
+              window.RoboLaboBGM.setDucking(true);
             }
-            if (rec && this.activeRecord === rec) {
-              if (ok) rec.completed = true;
-              rec.endedAt = Date.now();
-              this.activeRecord = null;
+            guardTimer = setTimeout(() => finish(true), Math.max(1800, cleaned.length * 160));
+            try {
+              const utter = new SpeechSynthesisUtterance(cleaned);
+              utter.lang = 'ja-JP';
+              if (this.jaFallbackVoice) utter.voice = this.jaFallbackVoice;
+              utter.rate = 1.02;
+              utter.pitch = 1.1;
+              rec = this._recordStart('webspeech_fallback', spk, cleaned, 0, 0.5);
+              utter.onend = () => finish(true);
+              utter.onerror = () => finish(false);
+              window.speechSynthesis.speak(utter);
+            } catch (_) {
+              finish(false);
             }
-            if (this.activeFinishResolve === finish) {
-              this.activeFinishResolve = null;
-            }
-            resolve(ok);
-            if (ok) this._flushQueueIfAny();
-          };
-          this.activeFinishResolve = finish;
-          if (window.RoboLaboBGM && window.RoboLaboBGM.setDucking) {
-            window.RoboLaboBGM.setDucking(true);
-          }
-          guardTimer = setTimeout(() => finish(true), Math.max(1800, cleaned.length * 160));
-          try {
-            const utter = new SpeechSynthesisUtterance(cleaned);
-            utter.lang = 'ja-JP';
-            if (this.jaFallbackVoice) utter.voice = this.jaFallbackVoice;
-            utter.rate = 1.02;
-            utter.pitch = 1.1;
-            rec = this._recordStart('webspeech_fallback', spk, cleaned, 0, 0.5);
-            utter.onend = () => finish(true);
-            utter.onerror = () => finish(false);
-            window.speechSynthesis.speak(utter);
-          } catch (_) {
-            finish(false);
-          }
-        });
+          });
+        }
+        if (myReq === this.reqCounter) {
+          if (this.inFlightReqId === myReq) this.inFlightReqId = null;
+          this._flushQueueIfAny();
+        }
+        return false;
+      } finally {
+        if (this.inFlightReqId === myReq) {
+          this.inFlightReqId = null;
+        }
       }
-      return false;
     },
 
     _resolveNumberTokens(num, clips, suffix = '') {

@@ -343,7 +343,7 @@
       }
       const voicePromise = Promise.resolve(
         window.RoboVoice.speak(spokenMsg, { priority: 'praise', interrupt: true })
-      );
+      ).catch(() => false);
 
       this.wave++;
       this.updateHud();

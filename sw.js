@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robo-labo-kids-v21-voicepack-full';
+const CACHE_NAME = 'robo-labo-kids-v22-voice-resilience';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -68,7 +68,7 @@ self.addEventListener('activate', (event) => {
 });
 
 function isMediaAsset(pathname) {
-  return pathname.includes('/audio/') || pathname.includes('/img/');
+  return (pathname.includes('/audio/') && !pathname.endsWith('.json')) || pathname.includes('/img/');
 }
 
 self.addEventListener('fetch', (event) => {
