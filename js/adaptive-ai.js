@@ -18,15 +18,68 @@
     return { level: 1, exp: 0, streak: 0, missStreak: 0, solved: 0, attempts: 0, recent: [] };
   }
 
-  function createDefaultState() {
+  const PART_CATS = ['head', 'body', 'arm', 'leg', 'color'];
+
+  function createStarterUnlocked() {
     const unlocked = { head: [], body: [], arm: [], leg: [], color: [] };
     if (window.RoboParts) {
-      Object.keys(unlocked).forEach((cat) => {
+      PART_CATS.forEach((cat) => {
         unlocked[cat] = window.RoboParts[cat].filter((p) => p.starter).map((p) => p.id);
       });
     }
+    return unlocked;
+  }
+
+  function normalizeUnlockedObj(rawObj, starterObj) {
+    const out = { head: [], body: [], arm: [], leg: [], color: [] };
+    PART_CATS.forEach((cat) => {
+      const base = Array.isArray(starterObj[cat]) ? starterObj[cat] : [];
+      const cur = (rawObj && typeof rawObj === 'object' && Array.isArray(rawObj[cat])) ? rawObj[cat] : [];
+      out[cat] = Array.from(new Set([...base, ...cur.filter((id) => typeof id === 'string')]));
+    });
+    return out;
+  }
+
+  function attachSlotMirrors(st) {
+    delete st.stars;
+    delete st.unlocked;
+    Object.defineProperty(st, 'stars', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        const idx = st.activeRobotSlot === 1 ? 1 : 0;
+        return (Array.isArray(st.starsBySlot) ? st.starsBySlot[idx] : 0) || 0;
+      },
+      set(val) {
+        if (!Array.isArray(st.starsBySlot) || st.starsBySlot.length < 2) {
+          st.starsBySlot = [8, 8];
+        }
+        const idx = st.activeRobotSlot === 1 ? 1 : 0;
+        const n = Number(val);
+        st.starsBySlot[idx] = Number.isFinite(n) && n >= 0 ? n : 0;
+      }
+    });
+    Object.defineProperty(st, 'unlocked', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        const idx = st.activeRobotSlot === 1 ? 1 : 0;
+        return st.unlockedBySlot[idx];
+      },
+      set(val) {
+        if (!Array.isArray(st.unlockedBySlot) || st.unlockedBySlot.length < 2) {
+          st.unlockedBySlot = [createStarterUnlocked(), createStarterUnlocked()];
+        }
+        const idx = st.activeRobotSlot === 1 ? 1 : 0;
+        st.unlockedBySlot[idx] = normalizeUnlockedObj(val, createStarterUnlocked());
+      }
+    });
+    return st;
+  }
+
+  function createRawDefaultState() {
     return {
-      stars: 8,
+      starsBySlot: [8, 8],
       selectedAge: '4',
       coopLayout: 'side',
       soundOn: true,
@@ -39,7 +92,7 @@
         // スロット1: 7さい（おにいちゃんロボ）アストロカスタム
         { head: 'astro', body: 'core', arm: 'punch', leg: 'jet', color: 'cyan' }
       ],
-      unlocked,
+      unlockedBySlot: [createStarterUnlocked(), createStarterUnlocked()],
       skills: {
         '4': {
           math:  makeSkillEntry(),
@@ -75,6 +128,10 @@
     };
   }
 
+  function createDefaultState() {
+    return attachSlotMirrors(createRawDefaultState());
+  }
+
   const AdaptiveAI = {
     state: createDefaultState(),
 
@@ -83,52 +140,78 @@
         const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('robo_labo_kids_save_v1');
         if (raw) {
           const parsed = JSON.parse(raw);
-          const def = createDefaultState();
-          this.state = Object.assign(def, parsed);
+          const def = createRawDefaultState();
+          const st = Object.assign(def, parsed);
+          delete st.stars;
+          delete st.unlocked;
           ['4', '7'].forEach((age) => {
-            this.state.skills[age] = Object.assign({}, def.skills[age], (parsed.skills && parsed.skills[age]) || {});
+            st.skills[age] = Object.assign({}, createRawDefaultState().skills[age], (parsed.skills && parsed.skills[age]) || {});
             ALL_DOMAINS.forEach((dom) => {
-              this.state.skills[age][dom] = Object.assign(makeSkillEntry(), this.state.skills[age][dom]);
-              if (!Array.isArray(this.state.skills[age][dom].recent)) {
-                this.state.skills[age][dom].recent = [];
+              st.skills[age][dom] = Object.assign(makeSkillEntry(), st.skills[age][dom]);
+              if (!Array.isArray(st.skills[age][dom].recent)) {
+                st.skills[age][dom].recent = [];
               }
             });
           });
-          this.state.coopStats = Object.assign(def.coopStats, parsed.coopStats || {});
-          if (typeof this.state.stars !== 'number' || !Number.isFinite(this.state.stars) || this.state.stars < 0) {
-            this.state.stars = def.stars;
-          }
-          if (!Array.isArray(this.state.dailyStamps)) this.state.dailyStamps = [];
-          if (typeof this.state.zukanQuizClears !== 'number') this.state.zukanQuizClears = 0;
-          if (!Array.isArray(this.state.badges)) this.state.badges = [];
-          if (typeof this.state.planetSteps !== 'number' || !Number.isFinite(this.state.planetSteps) || this.state.planetSteps < 0) {
-            this.state.planetSteps = 0;
-          }
-          if (!Array.isArray(this.state.claimedPlanetTreasures)) this.state.claimedPlanetTreasures = [];
-          if (![0, 10, 15, 30].includes(Number(this.state.sleepTimerMinutes))) {
-            this.state.sleepTimerMinutes = 0;
+          st.coopStats = Object.assign(createRawDefaultState().coopStats, parsed.coopStats || {});
+
+          const legacyStars = (typeof parsed.stars === 'number' && Number.isFinite(parsed.stars) && parsed.stars >= 0)
+            ? parsed.stars
+            : 8;
+          if (Array.isArray(parsed.starsBySlot) && parsed.starsBySlot.length >= 2) {
+            st.starsBySlot = [0, 1].map((idx) => {
+              const v = parsed.starsBySlot[idx];
+              return (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : legacyStars;
+            });
           } else {
-            this.state.sleepTimerMinutes = Number(this.state.sleepTimerMinutes);
+            st.starsBySlot = [legacyStars, legacyStars];
           }
-          if (!Array.isArray(this.state.robots) || this.state.robots.length < 2) {
-            this.state.robots = def.robots;
+
+          if (!Array.isArray(st.dailyStamps)) st.dailyStamps = [];
+          if (typeof st.zukanQuizClears !== 'number') st.zukanQuizClears = 0;
+          if (!Array.isArray(st.badges)) st.badges = [];
+          if (typeof st.planetSteps !== 'number' || !Number.isFinite(st.planetSteps) || st.planetSteps < 0) {
+            st.planetSteps = 0;
+          }
+          if (!Array.isArray(st.claimedPlanetTreasures)) st.claimedPlanetTreasures = [];
+          if (![0, 10, 15, 30].includes(Number(st.sleepTimerMinutes))) {
+            st.sleepTimerMinutes = 0;
           } else {
-            this.state.robots = [0, 1].map((idx) => {
-              const curR = this.state.robots[idx];
+            st.sleepTimerMinutes = Number(st.sleepTimerMinutes);
+          }
+
+          if (parsed.activeRobotSlot === 0 || parsed.activeRobotSlot === 1) {
+            st.activeRobotSlot = parsed.activeRobotSlot;
+          } else {
+            st.activeRobotSlot = st.selectedAge === '7' ? 1 : 0;
+          }
+
+          const defRobots = createRawDefaultState().robots;
+          if (!Array.isArray(parsed.robots) || parsed.robots.length < 2) {
+            st.robots = defRobots;
+          } else {
+            st.robots = [0, 1].map((idx) => {
+              const curR = parsed.robots[idx];
               return (curR && typeof curR === 'object' && !Array.isArray(curR))
-                ? Object.assign({}, def.robots[idx], curR)
-                : def.robots[idx];
+                ? Object.assign({}, defRobots[idx], curR)
+                : defRobots[idx];
             });
           }
-          if (!this.state.unlocked || typeof this.state.unlocked !== 'object') {
-            this.state.unlocked = def.unlocked;
+
+          const starter = createStarterUnlocked();
+          if (Array.isArray(parsed.unlockedBySlot) && parsed.unlockedBySlot.length >= 2) {
+            st.unlockedBySlot = [0, 1].map((idx) => normalizeUnlockedObj(parsed.unlockedBySlot[idx], starter));
+          } else if (parsed.unlocked && typeof parsed.unlocked === 'object') {
+            const migrated = normalizeUnlockedObj(parsed.unlocked, starter);
+            st.unlockedBySlot = [
+              normalizeUnlockedObj(migrated, starter),
+              normalizeUnlockedObj(migrated, starter)
+            ];
           } else {
-            ['head', 'body', 'arm', 'leg', 'color'].forEach((cat) => {
-              const cur = Array.isArray(this.state.unlocked[cat]) ? this.state.unlocked[cat] : [];
-              const merged = [...def.unlocked[cat], ...cur];
-              this.state.unlocked[cat] = Array.from(new Set(merged));
-            });
+            st.unlockedBySlot = [createStarterUnlocked(), createStarterUnlocked()];
           }
+
+          this.state = attachSlotMirrors(st);
         }
       } catch (_) {
         this.state = createDefaultState();
@@ -147,16 +230,47 @@
       return this.state.skills[a][domain] || this.state.skills[a].math;
     },
 
+    resolveSlot(slotOrAge) {
+      if (slotOrAge === 0 || slotOrAge === '0' || slotOrAge === '4') return 0;
+      if (slotOrAge === 1 || slotOrAge === '1' || slotOrAge === '7') return 1;
+      return this.state.activeRobotSlot === 1 ? 1 : 0;
+    },
+
     getCurrentRobot(ageHint) {
       if (ageHint === '4') return this.state.robots[0];
       if (ageHint === '7') return this.state.robots[1];
       return this.state.robots[this.state.activeRobotSlot] || this.state.robots[0];
     },
 
-    addStars(amount) {
-      this.state.stars = Math.max(0, (this.state.stars || 0) + amount);
+    getStars(slotOrAge) {
+      if (!Array.isArray(this.state.starsBySlot) || this.state.starsBySlot.length < 2) {
+        this.state.starsBySlot = [8, 8];
+      }
+      const idx = this.resolveSlot(slotOrAge);
+      return this.state.starsBySlot[idx] || 0;
+    },
+
+    getTotalStars() {
+      if (!Array.isArray(this.state.starsBySlot) || this.state.starsBySlot.length < 2) {
+        return this.state.stars || 0;
+      }
+      return (this.state.starsBySlot[0] || 0) + (this.state.starsBySlot[1] || 0);
+    },
+
+    addStars(amount, slotOrAge) {
+      if (!Array.isArray(this.state.starsBySlot) || this.state.starsBySlot.length < 2) {
+        this.state.starsBySlot = [8, 8];
+      }
+      if (slotOrAge === 'both' || slotOrAge === 'coop') {
+        this.state.starsBySlot[0] = Math.max(0, (this.state.starsBySlot[0] || 0) + amount);
+        this.state.starsBySlot[1] = Math.max(0, (this.state.starsBySlot[1] || 0) + amount);
+        this.save();
+        return this.getTotalStars();
+      }
+      const idx = this.resolveSlot(slotOrAge);
+      this.state.starsBySlot[idx] = Math.max(0, (this.state.starsBySlot[idx] || 0) + amount);
       this.save();
-      return this.state.stars;
+      return this.state.starsBySlot[idx];
     },
 
     /* P2 #8: タッグモード専用の行動記録（ソロ習熟度Lvを汚染しない） */
@@ -222,11 +336,28 @@
       return sk.missStreak >= 1;
     },
 
-    getLockedPartsPool() {
+    getUnlocked(slotOrAge) {
+      if (!Array.isArray(this.state.unlockedBySlot) || this.state.unlockedBySlot.length < 2) {
+        this.state.unlockedBySlot = [createStarterUnlocked(), createStarterUnlocked()];
+      }
+      const idx = this.resolveSlot(slotOrAge);
+      if (!this.state.unlockedBySlot[idx] || typeof this.state.unlockedBySlot[idx] !== 'object') {
+        this.state.unlockedBySlot[idx] = createStarterUnlocked();
+      }
+      return this.state.unlockedBySlot[idx];
+    },
+
+    getOwnedPartsCount(slotOrAge) {
+      const un = this.getUnlocked(slotOrAge);
+      return PART_CATS.reduce((acc, c) => acc + (Array.isArray(un[c]) ? un[c].length : 0), 0);
+    },
+
+    getLockedPartsPool(slotOrAge) {
       const pool = [];
       if (!window.RoboParts) return pool;
+      const un = this.getUnlocked(slotOrAge);
       Object.keys(window.RoboParts).forEach((cat) => {
-        const owned = this.state.unlocked[cat] || [];
+        const owned = un[cat] || [];
         window.RoboParts[cat].forEach((part) => {
           if (!owned.includes(part.id)) {
             pool.push({ cat, part });
@@ -236,12 +367,14 @@
       return pool;
     },
 
-    unlockRandomPart() {
-      const pool = this.getLockedPartsPool();
+    unlockRandomPart(slotOrAge) {
+      const idx = this.resolveSlot(slotOrAge);
+      const pool = this.getLockedPartsPool(idx);
       if (pool.length === 0) return null;
       const pick = pool[Math.floor(Math.random() * pool.length)];
-      if (!this.state.unlocked[pick.cat]) this.state.unlocked[pick.cat] = [];
-      this.state.unlocked[pick.cat].push(pick.part.id);
+      const un = this.getUnlocked(idx);
+      if (!Array.isArray(un[pick.cat])) un[pick.cat] = [];
+      un[pick.cat].push(pick.part.id);
       this.save();
       return pick;
     },
@@ -254,16 +387,17 @@
       return `${y}-${m}-${day}`;
     },
 
-    recordDailyClear() {
+    recordDailyClear(slotOrAge) {
       if (!Array.isArray(this.state.dailyStamps)) this.state.dailyStamps = [];
       const today = this.getTodayKey();
       let isNewToday = false;
       if (!this.state.dailyStamps.includes(today)) {
         this.state.dailyStamps.push(today);
-        this.state.stars = Math.max(0, (this.state.stars || 0) + 3);
+        this.addStars(3, slotOrAge);
         isNewToday = true;
+      } else {
+        this.save();
       }
-      this.save();
       return { isNewToday, totalDays: this.state.dailyStamps.length, today };
     },
 
@@ -287,10 +421,7 @@
       const totalSolved = ALL_DOMAINS.reduce((acc, d) => acc + (s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0), 0);
       const clockSolved = (s4.clock ? s4.clock.solved : 0) + (s7.clock ? s7.clock.solved : 0);
       const playedAllGames = ALL_DOMAINS.every((d) => ((s4[d] ? s4[d].solved : 0) + (s7[d] ? s7[d].solved : 0)) >= 1);
-      const ownedCount = ['head', 'body', 'arm', 'leg', 'color'].reduce(
-        (acc, c) => acc + ((this.state.unlocked && Array.isArray(this.state.unlocked[c])) ? this.state.unlocked[c].length : 0),
-        0
-      );
+      const ownedCount = Math.max(this.getOwnedPartsCount(0), this.getOwnedPartsCount(1));
       const stampsCount = Array.isArray(this.state.dailyStamps) ? this.state.dailyStamps.length : 0;
 
       const checks = {
@@ -369,7 +500,7 @@
       };
     },
 
-    claimPlanetTreasure(key) {
+    claimPlanetTreasure(key, slotOrAge) {
       if (!Array.isArray(this.state.claimedPlanetTreasures)) this.state.claimedPlanetTreasures = [];
       if (this.state.claimedPlanetTreasures.includes(key)) {
         return { ok: false, reason: 'already_claimed' };
@@ -379,10 +510,10 @@
         return { ok: false, reason: 'not_unlocked' };
       }
       this.state.claimedPlanetTreasures.push(key);
-      this.state.stars = Math.max(0, (this.state.stars || 0) + match.stop.bonus);
+      this.addStars(match.stop.bonus, slotOrAge);
       this.evaluateBadges();
       this.save();
-      return { ok: true, bonus: match.stop.bonus, stop: match.stop };
+      return { ok: true, bonus: match.stop.bonus, stop: match.stop, isBoth: slotOrAge === 'both' || slotOrAge === 'coop' };
     },
 
     /* =======================================================================

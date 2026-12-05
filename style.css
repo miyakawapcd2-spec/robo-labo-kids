@@ -3020,3 +3020,36 @@ button:active {
 .planet-treasure-btn.ready {
   animation: treasureGlow 1.15s ease-in-out infinite;
 }
+
+/* ==================== v24 兄弟別スター＆パーツ管理 UI ==================== */
+.star-owner-icon {
+  font-size: 0.92em;
+  line-height: 1;
+  display: inline-block;
+}
+
+.coop-stars-summary {
+  margin: 0 auto 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(10, 22, 54, 0.72);
+  border: 1.5px solid rgba(255, 214, 0, 0.55);
+  color: #ffe082;
+  font-size: 0.82rem;
+  font-weight: 900;
+  display: inline-block;
+  max-width: 100%;
+}
+
+@media (max-width: 390px) {
+  .star-pill {
+    padding: 4px 10px;
+    gap: 4px;
+    font-size: 1.02rem;
+  }
+  #screen-garage .star-pill.small {
+    padding: 4px 8px;
+    gap: 3px;
+    font-size: 0.86rem;
+  }
+}

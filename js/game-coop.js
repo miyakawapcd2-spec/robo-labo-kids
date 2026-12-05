@@ -455,7 +455,7 @@
       }
       window.AdaptiveAI.state.coopStage = (this.stage || 1) + 1;
       window.AdaptiveAI.state.coopClears = (window.AdaptiveAI.state.coopClears || 0) + 1;
-      window.AdaptiveAI.addStars(5);
+      window.AdaptiveAI.addStars(5, 'coop');
       window.RoboAudio.stageClear();
       window.RoboVoice.speak('やったー！きょうだいパワーで 大しょうり！', { priority: 'praise', interrupt: true });
 

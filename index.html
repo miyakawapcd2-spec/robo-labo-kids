@@ -23,6 +23,7 @@
     <section id="screen-title" class="screen active">
       <header class="top-bar">
         <div class="star-pill" id="totalStarsBadge" title="あつめたスター">
+          <span id="starOwnerIcon" class="star-owner-icon">🐣</span>
           <span class="star-icon">⭐</span>
           <span id="totalStarsCount">0</span>
         </div>
@@ -160,6 +161,7 @@
               <button class="pill-opt" data-coop-layout="face" id="optCoopFace">🔄 むかいあってあそぶ</button>
               <button class="pill-opt" data-coop-layout="ai" id="optCoopAI">🤖 AIあいぼうと 1にん</button>
             </div>
+            <div class="coop-stars-summary" id="coopStarsSummary">🐣 おとうと ⭐8 ／ 🚀 おにいちゃん ⭐8</div>
             <button class="mega-start-btn" id="btnStartCoop">🚀 ふたりで しゅつげき！！</button>
           </div>
         </div>
@@ -269,7 +271,7 @@
       <header class="play-hud">
         <button class="hud-back-btn" id="btnGarageBack">🏠 もどる</button>
         <h2 class="screen-head-title">🔧 ロボガレージ</h2>
-        <div class="star-pill small">⭐ <span id="garageStarsCount">0</span></div>
+        <div class="star-pill small"><span id="garageStarOwner" class="star-owner-icon">🐣</span> ⭐ <span id="garageStarsCount">0</span></div>
       </header>
       <div class="garage-slot-tabs">
         <button class="slot-tab active" data-slot="0" id="btnSlot0">🐣 おとうとロボ</button>
@@ -427,7 +429,7 @@
           </div>
 
           <div class="parent-footer-actions">
-            <button class="btn-secondary small" id="btnAddBonusStars">🔒 3びょう ながおしで スター+15（おうちのひとよう）</button>
+            <button class="btn-secondary small" id="btnAddBonusStars">🔒 3びょう ながおしで ふたりに ⭐+15（おうちのひとよう）</button>
             <button class="btn-secondary" id="btnParentCloseBottom">とじる</button>
           </div>
         </div>

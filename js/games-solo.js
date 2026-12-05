@@ -315,7 +315,7 @@
       const res = window.AdaptiveAI.recordAttempt(this.age, this.gameType, true, elapsed);
       this.comboCount += 1;
       this.starsEarned += 1;
-      window.AdaptiveAI.addStars(1);
+      window.AdaptiveAI.addStars(1, this.age);
 
       const comboBadge = document.getElementById('comboBadge');
       if (comboBadge) {
@@ -392,7 +392,7 @@
         this.rafId = null;
       }
       this.starsEarned += 2;
-      window.AdaptiveAI.addStars(2);
+      window.AdaptiveAI.addStars(2, this.age);
       window.RoboAudio.stageClear();
       if (typeof this.onFinishCallback === 'function') {
         this.onFinishCallback({

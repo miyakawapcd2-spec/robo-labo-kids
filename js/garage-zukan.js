@@ -123,10 +123,12 @@
       const cfg = window.AdaptiveAI.state.robots[this.slot];
       const name = window.RoboRenderer.getRobotDisplayName(cfg);
       document.getElementById('garageRoboName').textContent = name;
-      document.getElementById('garageStarsCount').textContent = String(window.AdaptiveAI.state.stars);
+      const ownerEl = document.getElementById('garageStarOwner');
+      if (ownerEl) ownerEl.textContent = this.slot === 0 ? '🐣' : '🚀';
+      document.getElementById('garageStarsCount').textContent = String(window.AdaptiveAI.getStars(this.slot));
 
       const gachaBtn = document.getElementById('btnSpinGacha');
-      const pool = window.AdaptiveAI.getLockedPartsPool();
+      const pool = window.AdaptiveAI.getLockedPartsPool(this.slot);
       if (pool.length === 0) {
         gachaBtn.textContent = '👑 コンプリート！';
       } else {
@@ -137,7 +139,7 @@
     renderPartsGrid() {
       const grid = document.getElementById('garagePartsGrid');
       const list = window.RoboParts[this.category] || [];
-      const unlocked = window.AdaptiveAI.state.unlocked[this.category] || [];
+      const unlocked = window.AdaptiveAI.getUnlocked(this.slot)[this.category] || [];
       const currentCfg = window.AdaptiveAI.state.robots[this.slot];
 
       grid.innerHTML = '';
@@ -191,22 +193,23 @@
 
     spinGacha() {
       if (this.gachaRunning) return;
-      const pool = window.AdaptiveAI.getLockedPartsPool();
+      const pool = window.AdaptiveAI.getLockedPartsPool(this.slot);
       if (pool.length === 0) {
         window.RoboAudio.stageClear();
         this.particles.confetti(this.w, this.h, 40);
         window.RoboVoice.speak('すべての パーツを コンプリートしているよ！すごすぎる！', { priority: 'ui', interrupt: true });
         return;
       }
-      if (window.AdaptiveAI.state.stars < 5) {
+      const curStars = window.AdaptiveAI.getStars(this.slot);
+      if (curStars < 5) {
         window.RoboAudio.gentleHint();
         window.RoboVoice.speak('スターが 5こ ひつようだよ！ゲームで スターを あつめよう！', { priority: 'ui', interrupt: true });
-        this.particles.popText(this.w * 0.5, this.h * 0.4, '⭐あと ' + (5 - window.AdaptiveAI.state.stars) + 'こ！', '#ffd600');
+        this.particles.popText(this.w * 0.5, this.h * 0.4, '⭐あと ' + (5 - curStars) + 'こ！', '#ffd600');
         return;
       }
 
-      window.AdaptiveAI.addStars(-5);
-      const won = window.AdaptiveAI.unlockRandomPart();
+      window.AdaptiveAI.addStars(-5, this.slot);
+      const won = window.AdaptiveAI.unlockRandomPart(this.slot);
       if (won && window.AdaptiveAI.evaluateBadges) {
         window.AdaptiveAI.evaluateBadges();
       }
@@ -1015,9 +1018,10 @@
         if (done) done.classList.remove('hidden');
         if (prog) prog.textContent = 'ぜんもん クリア！';
         qs.starsEarned += 2;
-        window.AdaptiveAI.addStars(2);
+        const target = window.AdaptiveAI.state.selectedAge === 'coop' ? 'coop' : (window.AdaptiveAI.state.selectedAge === '7' ? '7' : '4');
+        window.AdaptiveAI.addStars(2, target);
         window.AdaptiveAI.state.zukanQuizClears = (window.AdaptiveAI.state.zukanQuizClears || 0) + 1;
-        const daily = window.AdaptiveAI.recordDailyClear();
+        const daily = window.AdaptiveAI.recordDailyClear(target);
         const planet = window.AdaptiveAI.advancePlanetProgress ? window.AdaptiveAI.advancePlanetProgress() : null;
         const badges = window.AdaptiveAI.evaluateBadges();
         window.RoboAudio.stageClear();
@@ -1028,7 +1032,10 @@
           if (daily.isNewToday) extra += ' / きょうの スタンプ +⭐3！';
           if (planet && planet.stop) extra += ` / 🗺️ ${planet.stop.name}へ とうちゃく！`;
           if (badges.length > 0) extra += ` / バッジゲット: ${badges.map((b) => `${b.emoji}${b.title}`).join(' ')}`;
-          rw.textContent = `ごほうび スター +${qs.starsEarned}こ！（ぜんぶで ⭐${window.AdaptiveAI.state.stars}こ）${extra}`;
+          const ownerBal = target === 'coop'
+            ? `🐣⭐${window.AdaptiveAI.getStars(0)} ／ 🚀⭐${window.AdaptiveAI.getStars(1)}`
+            : `${target === '7' ? '🚀おにいちゃん' : '🐣おとうと'} ⭐${window.AdaptiveAI.getStars(target)}こ`;
+          rw.textContent = `ごほうび スター +${qs.starsEarned}こ！（${ownerBal}）${extra}`;
         }
         if (window.AppMain) window.AppMain.refreshHomeBadges();
         return;
@@ -1062,7 +1069,8 @@
             qs.locked = true;
             btn.classList.add('correct');
             qs.starsEarned += 1;
-            window.AdaptiveAI.addStars(1);
+            const target = window.AdaptiveAI.state.selectedAge === 'coop' ? 'coop' : (window.AdaptiveAI.state.selectedAge === '7' ? '7' : '4');
+            window.AdaptiveAI.addStars(1, target);
             if (window.AppMain) window.AppMain.refreshHomeBadges();
             window.RoboAudio.correct();
             if (fbEl) {
