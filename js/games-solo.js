@@ -1821,24 +1821,32 @@
           }
         }
       } else if (st.kind === 'math_seq') {
+        const hits = [];
         for (const nd of st.nodes) {
-          if (!nd.done && Math.hypot(pos.x - nd.x, pos.y - nd.y) <= nd.r + 10) {
-            if (nd.num === st.nextNum) {
-              nd.done = true;
-              window.RoboAudio.pop(nd.num - 1);
-              this.particles.burst(nd.x, nd.y, '#00e5ff', 14, 170);
-              st.nextNum++;
-              if (st.nextNum > st.q.maxN) {
-                window.RoboAudio.laser();
-                this.completeWave(nd.x, nd.y, 'かんぺきな じゅんばんだね！');
-              } else {
-                window.RoboVoice.speak(String(nd.num), { priority: 'ui', interrupt: true });
-              }
-            } else {
-              this.registerMistake(nd.x, nd.y, `つぎは ${st.nextNum} を さがしてね！`);
-            }
-            return;
+          if (!nd.done) {
+            const d = Math.hypot(pos.x - nd.x, pos.y - nd.y);
+            if (d <= nd.r + 10) hits.push({ nd, d });
           }
+        }
+        if (hits.length > 0) {
+          hits.sort((a, b) => a.d - b.d);
+          const nextHit = hits.find((h) => h.nd.num === st.nextNum);
+          const picked = nextHit ? nextHit.nd : hits[0].nd;
+          if (picked.num === st.nextNum) {
+            picked.done = true;
+            window.RoboAudio.pop(picked.num - 1);
+            this.particles.burst(picked.x, picked.y, '#00e5ff', 14, 170);
+            st.nextNum++;
+            if (st.nextNum > st.q.maxN) {
+              window.RoboAudio.laser();
+              this.completeWave(picked.x, picked.y, 'かんぺきな じゅんばんだね！');
+            } else {
+              window.RoboVoice.speak(String(picked.num), { priority: 'ui', interrupt: true });
+            }
+          } else {
+            this.registerMistake(picked.x, picked.y, `つぎは ${st.nextNum} を さがしてね！`);
+          }
+          return;
         }
       } else if (st.kind === 'word_choice') {
         for (const o of st.orbs) {
@@ -2232,12 +2240,55 @@
           if (m.shake > 0) m.shake = Math.max(0, m.shake - dt);
         }
       } else if (st.kind === 'math_seq') {
+        const minTop = 16;
+        const maxBot = this.h * 0.68;
         for (const nd of st.nodes) {
           if (nd.done) continue;
           nd.x += nd.vx * dt;
           nd.y += nd.vy * dt;
-          if (nd.x < nd.r + 12 || nd.x > this.w - nd.r - 12) nd.vx *= -1;
-          if (nd.y < nd.r + 16 || nd.y > this.h * 0.68 - nd.r) nd.vy *= -1;
+          const minX = nd.r + 12;
+          const maxX = Math.max(minX, this.w - nd.r - 12);
+          const minY = nd.r + minTop;
+          const maxY = Math.max(minY, maxBot - nd.r);
+          if (nd.x < minX) { nd.x = minX; nd.vx = Math.abs(nd.vx); }
+          if (nd.x > maxX) { nd.x = maxX; nd.vx = -Math.abs(nd.vx); }
+          if (nd.y < minY) { nd.y = minY; nd.vy = Math.abs(nd.vy); }
+          if (nd.y > maxY) { nd.y = maxY; nd.vy = -Math.abs(nd.vy); }
+        }
+        for (let i = 0; i < st.nodes.length; i++) {
+          const a = st.nodes[i];
+          if (a.done) continue;
+          for (let j = i + 1; j < st.nodes.length; j++) {
+            const b = st.nodes[j];
+            if (b.done) continue;
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const minD = a.r + b.r + 6;
+            if (d < minD) {
+              const nx = dx / d;
+              const ny = dy / d;
+              const overlap = (minD - d) * 0.5;
+              a.x -= nx * overlap; a.y -= ny * overlap;
+              b.x += nx * overlap; b.y += ny * overlap;
+              a.vx -= nx * 12; a.vy -= ny * 12;
+              b.vx += nx * 12; b.vy += ny * 12;
+            }
+          }
+        }
+        for (const nd of st.nodes) {
+          if (nd.done) continue;
+          const spd = Math.hypot(nd.vx, nd.vy);
+          if (spd > 38) {
+            nd.vx = (nd.vx / spd) * 38;
+            nd.vy = (nd.vy / spd) * 38;
+          }
+          const minX = nd.r + 12;
+          const maxX = Math.max(minX, this.w - nd.r - 12);
+          const minY = nd.r + minTop;
+          const maxY = Math.max(minY, maxBot - nd.r);
+          nd.x = Math.max(minX, Math.min(maxX, nd.x));
+          nd.y = Math.max(minY, Math.min(maxY, nd.y));
         }
       } else if (st.kind === 'math_chain') {
         updateFloatingOrbs(st.orbs, this.w, this.h * 0.70, dt);
@@ -2360,7 +2411,10 @@
           ctx.restore();
         }
       } else if (st.kind === 'math_seq') {
-        for (const nd of st.nodes) {
+        const orderedNodes = [...st.nodes].sort((a, b) =>
+          (a.done === b.done ? (a.num === st.nextNum ? 1 : b.num === st.nextNum ? -1 : a.num - b.num) : (a.done ? -1 : 1))
+        );
+        for (const nd of orderedNodes) {
           ctx.save();
           ctx.translate(nd.x, nd.y);
           ctx.globalAlpha = nd.done ? 0.26 : 1;
@@ -2989,6 +3043,15 @@
           b.vx += nx * 18; b.vy += ny * 18;
         }
       }
+    }
+    for (const o of orbs) {
+      const spd = Math.hypot(o.vx, o.vy);
+      if (spd > 52) {
+        o.vx = (o.vx / spd) * 52;
+        o.vy = (o.vy / spd) * 52;
+      }
+      o.x = Math.max(o.r + 12, Math.min(Math.max(o.r + 12, w - o.r - 12), o.x));
+      o.y = Math.max(o.r + 50, Math.min(Math.max(o.r + 50, areaH - o.r), o.y));
     }
   }
 

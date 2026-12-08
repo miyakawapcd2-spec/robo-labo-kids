@@ -3065,11 +3065,72 @@ button:active {
     padding: 2px 12px;
   }
   .garage-action-btns {
-    gap: 5px;
-    padding: 5px 6px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 5px 4px;
   }
   .act-mini-btn {
-    padding: 6px 8px;
+    padding: 6px 6px;
+    font-size: 0.71rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .act-mini-btn {
+    padding: 5px 4px;
+    font-size: 0.64rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #screen-garage .play-hud {
+    padding: 4px 10px;
+  }
+  #screen-garage .garage-slot-tabs {
+    margin-bottom: 4px;
+  }
+  #screen-garage .slot-tab {
+    padding: 4px 8px;
+    font-size: 0.76rem;
+  }
+  #screen-garage .garage-layout {
+    flex-direction: row;
+    gap: 8px;
+  }
+  #screen-garage .garage-preview-panel {
+    width: 46%;
+    height: 100%;
+  }
+  #screen-garage .garage-parts-panel {
+    flex: 1;
+    height: 100%;
+    padding: 6px;
+    gap: 5px;
+  }
+  #screen-garage .robo-name-plate {
+    margin: 4px 6px 0;
     font-size: 0.74rem;
+    padding: 2px 10px;
+  }
+  #screen-garage .garage-action-btns {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 4px 4px;
+  }
+  #screen-garage .act-mini-btn {
+    padding: 5px 5px;
+    font-size: 0.65rem;
+  }
+  #screen-garage .pcat-btn {
+    padding: 5px 2px;
+    font-size: 0.74rem;
+  }
+  #screen-garage .part-item-btn {
+    min-height: 58px;
+    padding: 6px 4px;
+    font-size: 0.74rem;
+  }
+  #screen-garage .part-emoji {
+    font-size: 1.3rem;
   }
 }

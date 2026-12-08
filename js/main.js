@@ -308,11 +308,15 @@
       if (window.CoopGame && window.CoopGame.active) window.CoopGame.stop();
       if (window.GarageManager && window.GarageManager.active) window.GarageManager.close();
       if (window.ZukanManager) {
-        if (window.ZukanManager.quizState) window.ZukanManager.closeQuiz();
-        if (window.ZukanManager.detailItem) window.ZukanManager.closeDetail();
+        if (window.ZukanManager.detailRaf) {
+          cancelAnimationFrame(window.ZukanManager.detailRaf);
+          window.ZukanManager.detailRaf = null;
+        }
+        window.ZukanManager.detailItem = null;
+        window.ZukanManager.quizState = null;
       }
       this.cancelParentHolds();
-      ['modal-result', 'modal-badges', 'modal-planet-map', 'modal-gacha', 'modal-parent'].forEach((id) => {
+      ['modal-result', 'modal-badges', 'modal-planet-map', 'modal-gacha', 'modal-parent', 'modal-zukan-detail', 'modal-zukan-quiz'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
@@ -496,7 +500,19 @@
       // ガレージ＆図鑑
       document.getElementById('btnOpenGarage').addEventListener('click', () => {
         window.RoboAudio.snap();
-        const defSlot = window.AdaptiveAI.state.selectedAge === '7' ? 1 : 0;
+        const st = window.AdaptiveAI.state;
+        let defSlot = 0;
+        if (st.selectedAge === '7') {
+          defSlot = 1;
+        } else if (st.selectedAge === '4') {
+          defSlot = 0;
+        } else {
+          const cur = st.activeRobotSlot === 1 ? 1 : 0;
+          const other = cur === 0 ? 1 : 0;
+          const curCanGacha = window.AdaptiveAI.getStars(cur) >= 5 && window.AdaptiveAI.getLockedPartsPool(cur).length > 0;
+          const otherCanGacha = window.AdaptiveAI.getStars(other) >= 5 && window.AdaptiveAI.getLockedPartsPool(other).length > 0;
+          defSlot = (!curCanGacha && otherCanGacha) ? other : cur;
+        }
         this.showScreen('screen-garage');
         window.GarageManager.open(defSlot);
       });
@@ -1001,7 +1017,13 @@
       document.getElementById('resultComment').textContent = comments[summary.gameType] || comments.math;
       let extraMsg = '';
       if (daily && daily.isNewToday) {
-        extraMsg += ' / 📅 きょうの スタンプ +⭐3！';
+        if (target === 'coop' && Array.isArray(daily.awardedSlots) && daily.awardedSlots.length === 1) {
+          extraMsg += ` / 📅 きょうの スタンプ +⭐3（${daily.awardedSlots[0] === 1 ? '🚀おにいちゃん' : '🐣おとうと'}）！`;
+        } else if (target === 'coop') {
+          extraMsg += ' / 📅 きょうの スタンプ +⭐3（ふたりとも）！';
+        } else {
+          extraMsg += ' / 📅 きょうの スタンプ +⭐3！';
+        }
       }
       if (planet && planet.stop) {
         extraMsg += ` / 🗺️ ${planet.stop.name}へ とうちゃく！`;
@@ -1020,18 +1042,47 @@
 
     openBadgesModal() {
       const st = window.AdaptiveAI.state;
-      const stamps = Array.isArray(st.dailyStamps) ? st.dailyStamps : [];
+      const isCoop = st.selectedAge === 'coop';
+      const slotIdx = st.selectedAge === '7' ? 1 : 0;
+      const bySlot = Array.isArray(st.dailyStampsBySlot) ? st.dailyStampsBySlot : [[], []];
+      const stamps0 = Array.isArray(bySlot[0]) ? bySlot[0] : [];
+      const stamps1 = Array.isArray(bySlot[1]) ? bySlot[1] : [];
+      const stamps = isCoop
+        ? (Array.isArray(st.dailyStamps) ? st.dailyStamps : [])
+        : (slotIdx === 1 ? stamps1 : stamps0);
+
       const countEl = document.getElementById('dailyStampCountLabel');
       if (countEl) countEl.textContent = String(stamps.length);
+
+      const today = window.AdaptiveAI.getTodayKey();
+      const got0 = stamps0.includes(today);
+      const got1 = stamps1.includes(today);
+      const subNoteEl = document.querySelector('#modal-badges .stamps-head small');
+      if (subNoteEl) {
+        if (isCoop) {
+          if (got0 && got1) subNoteEl.textContent = 'ふたりとも きょうの ⭐+3 ゲットずみ！';
+          else if (got0) subNoteEl.textContent = '🐣ゲットずみ ／ 🚀クリアで ⭐+3！';
+          else if (got1) subNoteEl.textContent = '🐣クリアで ⭐+3 ／ 🚀ゲットずみ！';
+          else subNoteEl.textContent = 'きょう 1かいめ クリアで ⭐+3！';
+        } else {
+          const gotCur = slotIdx === 1 ? got1 : got0;
+          const who = slotIdx === 1 ? '🚀おにいちゃん' : '🐣おとうと';
+          subNoteEl.textContent = gotCur
+            ? `${who} きょうの ⭐+3 ゲットずみ！`
+            : `${who} きょう 1かいめ クリアで ⭐+3！`;
+        }
+      }
 
       const stampsRow = document.getElementById('dailyStampsRow');
       if (stampsRow) {
         stampsRow.innerHTML = '';
+        const cardIdx = stamps.length > 0 ? Math.floor((stamps.length - 1) / 7) : 0;
+        const filledCount = stamps.length > 0 ? ((stamps.length - 1) % 7) + 1 : 0;
         for (let i = 0; i < 7; i++) {
-          const filled = i < stamps.length;
+          const filled = i < filledCount;
           const div = document.createElement('div');
           div.className = 'stamp-slot' + (filled ? ' done' : '');
-          div.textContent = filled ? '⭐' : `${i + 1}`;
+          div.textContent = filled ? '⭐' : `${cardIdx * 7 + i + 1}`;
           stampsRow.appendChild(div);
         }
       }

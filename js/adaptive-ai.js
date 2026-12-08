@@ -421,12 +421,14 @@
         this.state.dailyStamps.push(today);
       }
       let isNewToday = false;
+      const awardedSlots = [];
       if (slotOrAge === 'both' || slotOrAge === 'coop') {
         [0, 1].forEach((idx) => {
           if (!Array.isArray(this.state.dailyStampsBySlot[idx])) this.state.dailyStampsBySlot[idx] = [];
           if (!this.state.dailyStampsBySlot[idx].includes(today)) {
             this.state.dailyStampsBySlot[idx].push(today);
             this.addStars(3, idx);
+            awardedSlots.push(idx);
             isNewToday = true;
           }
         });
@@ -437,12 +439,13 @@
         if (!this.state.dailyStampsBySlot[idx].includes(today)) {
           this.state.dailyStampsBySlot[idx].push(today);
           this.addStars(3, idx);
+          awardedSlots.push(idx);
           isNewToday = true;
         } else {
           this.save();
         }
       }
-      return { isNewToday, totalDays: this.state.dailyStamps.length, today };
+      return { isNewToday, awardedSlots, totalDays: this.state.dailyStamps.length, today };
     },
 
     getBadgeDefs() {

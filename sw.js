@@ -1,4 +1,4 @@
-const CACHE_NAME = 'robo-labo-kids-v26-garage-layout';
+const CACHE_NAME = 'robo-labo-kids-v27-bugfixes';
 const CORE_ASSETS = [
   './',
   './index.html',

@@ -90,14 +90,14 @@
 
       const tp = this.topCanvas.parentElement;
       this.topW = Math.max(240, tp.clientWidth || tp.getBoundingClientRect().width);
-      this.topH = Math.max(120, tp.clientHeight || tp.getBoundingClientRect().height);
+      this.topH = Math.max(64, tp.clientHeight || tp.getBoundingClientRect().height || 180);
       this.topCanvas.width = Math.round(this.topW * dpr);
       this.topCanvas.height = Math.round(this.topH * dpr);
       this.topCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const bp = this.bottomCanvas.parentElement;
       this.botW = Math.max(240, bp.clientWidth || bp.getBoundingClientRect().width);
-      this.botH = Math.max(120, bp.clientHeight || bp.getBoundingClientRect().height);
+      this.botH = Math.max(64, bp.clientHeight || bp.getBoundingClientRect().height || 180);
       this.bottomCanvas.width = Math.round(this.botW * dpr);
       this.bottomCanvas.height = Math.round(this.botH * dpr);
       this.bottomCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -274,32 +274,38 @@
 
     handleChargerTouch(x, y) {
       if (!this.active || this.uniteReady || this.uniteBeamTimer > 0) return;
-      for (let i = this.gems.length - 1; i >= 0; i--) {
+      const hits = [];
+      for (let i = 0; i < this.gems.length; i++) {
         const g = this.gems[i];
-        if (Math.hypot(x - g.x, y - g.y) <= g.r + 14) {
-          if (g.spec.id === this.targetGem.id) {
-            this.chargerMissStreak = 0;
-            window.RoboAudio.pop(5);
-            this.particlesBot.burst(g.x, g.y, g.spec.color, 16, 190);
-            this.particlesBot.popText(g.x, g.y - 12, 'チャージ！+22%', '#00e676');
+        const d = Math.hypot(x - g.x, y - g.y);
+        if (d <= g.r + 14) hits.push({ idx: i, g, d });
+      }
+      if (hits.length === 0) return;
+      hits.sort((a, b) => a.d - b.d);
+      const targetHit = hits.find((h) => h.g.spec.id === this.targetGem.id);
+      const picked = targetHit || hits[0];
+      const i = picked.idx;
+      const g = picked.g;
+      if (g.spec.id === this.targetGem.id) {
+        this.chargerMissStreak = 0;
+        window.RoboAudio.pop(5);
+        this.particlesBot.burst(g.x, g.y, g.spec.color, 16, 190);
+        this.particlesBot.popText(g.x, g.y - 12, 'チャージ！+22%', '#00e676');
 
-            this.gems.splice(i, 1, this.makeGem(GEM_SPECS[Math.floor(Math.random() * GEM_SPECS.length)], i));
-            this.damageBoss(9, false);
-            this.addSynchro(22);
-            window.AdaptiveAI.recordCoopAction('charger', true);
-            if (!this.uniteReady && this.bossHp > 0) {
-              this.pickNextChargerOrder(true);
-            }
-          } else {
-            this.chargerMissStreak++;
-            window.AdaptiveAI.recordCoopAction('charger', false);
-            window.RoboAudio.gentleHint();
-            this.particlesBot.popText(g.x, g.y - 10, this.targetGem.label, '#ffd600');
-            if (this.chargerMissStreak >= 2) {
-              window.RoboVoice.speak(this.targetGem.speech, { priority: 'ui', interrupt: true });
-            }
-          }
-          break;
+        this.gems.splice(i, 1, this.makeGem(GEM_SPECS[Math.floor(Math.random() * GEM_SPECS.length)], i));
+        this.damageBoss(9, false);
+        this.addSynchro(22);
+        window.AdaptiveAI.recordCoopAction('charger', true);
+        if (!this.uniteReady && this.bossHp > 0) {
+          this.pickNextChargerOrder(true);
+        }
+      } else {
+        this.chargerMissStreak++;
+        window.AdaptiveAI.recordCoopAction('charger', false);
+        window.RoboAudio.gentleHint();
+        this.particlesBot.popText(g.x, g.y - 10, this.targetGem.label, '#ffd600');
+        if (this.chargerMissStreak >= 2) {
+          window.RoboVoice.speak(this.targetGem.speech, { priority: 'ui', interrupt: true });
         }
       }
     },
@@ -515,6 +521,34 @@
         if (g.y < g.r + 10) { g.y = g.r + 10; g.vy = Math.abs(g.vy); }
         if (g.y > this.botH - g.r - 10) { g.y = this.botH - g.r - 10; g.vy = -Math.abs(g.vy); }
       }
+      for (let i = 0; i < this.gems.length; i++) {
+        for (let j = i + 1; j < this.gems.length; j++) {
+          const a = this.gems[i];
+          const b = this.gems[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const minD = a.r + b.r + 4;
+          if (d < minD) {
+            const nx = dx / d;
+            const ny = dy / d;
+            const overlap = (minD - d) * 0.5;
+            a.x -= nx * overlap; a.y -= ny * overlap;
+            b.x += nx * overlap; b.y += ny * overlap;
+            a.vx -= nx * 14; a.vy -= ny * 14;
+            b.vx += nx * 14; b.vy += ny * 14;
+          }
+        }
+      }
+      for (const g of this.gems) {
+        const spd = Math.hypot(g.vx, g.vy);
+        if (spd > 56) {
+          g.vx = (g.vx / spd) * 56;
+          g.vy = (g.vy / spd) * 56;
+        }
+        g.x = Math.max(minX, Math.min(Math.max(minX, this.botW - g.r - 10), g.x));
+        g.y = Math.max(g.r + 10, Math.min(Math.max(g.r + 10, this.botH - g.r - 10), g.y));
+      }
 
       if (this.layout === 'ai' && !this.uniteReady && this.uniteBeamTimer <= 0) {
         this.aiTimer += dt;
@@ -550,9 +584,11 @@
       bctx.clearRect(0, 0, this.botW, this.botH);
       const robo4 = window.AdaptiveAI.state.robots[0];
       const isTabletBot = this.botW >= 640;
-      const roboSc = Math.min(0.85, Math.max(0.48, this.botH / 340));
+      const badgeBottom = isTabletBot ? 58 : 42;
+      const roboSc = Math.min(0.85, Math.max(0.26, Math.min(this.botH / 340, (this.botH - badgeBottom - 10) / 205)));
       const roboX = isTabletBot ? 92 : 54;
-      window.RoboRenderer.drawRobot(bctx, roboX, this.botH * 0.60, roboSc, robo4, { time: t, pose: this.uniteBeamTimer > 0 ? 'happy' : 'idle' });
+      const roboY = Math.max(badgeBottom + 2 + 107 * roboSc, Math.min(this.botH - 6 - 92 * roboSc, this.botH * 0.60));
+      window.RoboRenderer.drawRobot(bctx, roboX, roboY, roboSc, robo4, { time: t, pose: this.uniteBeamTimer > 0 ? 'happy' : 'idle' });
 
       // P1 #6: ロボの頭上に「今集める図形」の大型実物アイコンバッジを描画！
       bctx.save();
