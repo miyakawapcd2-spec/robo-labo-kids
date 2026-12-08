@@ -103,8 +103,8 @@
 
     resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      this.w = Math.max(240, this.canvas.clientWidth || this.canvas.getBoundingClientRect().width);
-      this.h = Math.max(160, this.canvas.clientHeight || this.canvas.getBoundingClientRect().height);
+      this.w = Math.max(200, this.canvas.clientWidth || this.canvas.getBoundingClientRect().width);
+      this.h = Math.max(105, this.canvas.clientHeight || this.canvas.getBoundingClientRect().height);
       this.canvas.width = Math.round(this.w * dpr);
       this.canvas.height = Math.round(this.h * dpr);
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -593,14 +593,14 @@
       ctx.clearRect(0, 0, this.w, this.h);
 
       const cfg = window.AdaptiveAI.state.robots[this.slot];
-      const sc = Math.min(1.45, Math.max(0.75, Math.min(this.h / 245, this.w / 220)));
-      const ringSc = Math.max(1, sc / 0.86);
-      const roboY = this.h * 0.54;
+      const sc = Math.min(1.42, Math.max(0.50, Math.min((this.h - 14) / 206, (this.w - 16) / 190)));
+      const ringSc = Math.max(0.70, sc / 0.86);
+      const roboY = Math.round(this.h * 0.535);
 
       // サイバー・ハンガードック台座（光柱＋回転テクニカルリング）
       ctx.save();
       const baseX = this.w * 0.5;
-      const baseY = Math.min(this.h - 24, roboY + sc * 78);
+      const baseY = Math.min(this.h - 10, roboY + sc * 86);
       const beamH = 170 * ringSc;
       const beamG = ctx.createLinearGradient(0, baseY - beamH, 0, baseY);
       beamG.addColorStop(0, 'rgba(0, 229, 255, 0)');

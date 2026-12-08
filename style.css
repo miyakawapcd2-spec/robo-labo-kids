@@ -1096,7 +1096,7 @@ button:active {
 }
 
 .garage-preview-panel {
-  height: 43%;
+  height: 46%;
   background: radial-gradient(circle at 50% 60%, #1f3c78, #0c1733);
   border: 2px solid var(--panel-border);
   border-radius: 20px;
@@ -1114,11 +1114,14 @@ button:active {
 }
 
 .robo-name-plate {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(8, 16, 38, 0.85);
+  position: relative;
+  align-self: center;
+  flex-shrink: 0;
+  margin: 6px 8px 0;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(8, 16, 38, 0.9);
   border: 1.5px solid var(--yellow);
   color: var(--yellow);
   font-size: 0.85rem;
@@ -1126,6 +1129,7 @@ button:active {
   padding: 3px 14px;
   border-radius: 99px;
   white-space: nowrap;
+  z-index: 2;
 }
 
 .garage-action-btns {
@@ -3051,5 +3055,21 @@ button:active {
     padding: 4px 8px;
     gap: 3px;
     font-size: 0.86rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .robo-name-plate {
+    margin: 5px 8px 0;
+    font-size: 0.8rem;
+    padding: 2px 12px;
+  }
+  .garage-action-btns {
+    gap: 5px;
+    padding: 5px 6px;
+  }
+  .act-mini-btn {
+    padding: 6px 8px;
+    font-size: 0.74rem;
   }
 }
