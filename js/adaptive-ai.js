@@ -120,6 +120,7 @@
       coopStage: 1,
       coopClears: 0,
       dailyStamps: [],
+      dailyStampsBySlot: [[], []],
       zukanQuizClears: 0,
       badges: [],
       planetSteps: 0,
@@ -168,6 +169,16 @@
           }
 
           if (!Array.isArray(st.dailyStamps)) st.dailyStamps = [];
+          if (Array.isArray(parsed.dailyStampsBySlot) && parsed.dailyStampsBySlot.length >= 2) {
+            st.dailyStampsBySlot = [0, 1].map((idx) =>
+              Array.isArray(parsed.dailyStampsBySlot[idx])
+                ? parsed.dailyStampsBySlot[idx].filter((d) => typeof d === 'string')
+                : []
+            );
+          } else {
+            const baseDays = st.dailyStamps.filter((d) => typeof d === 'string');
+            st.dailyStampsBySlot = [baseDays.slice(), baseDays.slice()];
+          }
           if (typeof st.zukanQuizClears !== 'number') st.zukanQuizClears = 0;
           if (!Array.isArray(st.badges)) st.badges = [];
           if (typeof st.planetSteps !== 'number' || !Number.isFinite(st.planetSteps) || st.planetSteps < 0) {
@@ -210,6 +221,18 @@
           } else {
             st.unlockedBySlot = [createStarterUnlocked(), createStarterUnlocked()];
           }
+
+          [0, 1].forEach((idx) => {
+            PART_CATS.forEach((cat) => {
+              const curId = st.robots[idx][cat];
+              const ownedList = st.unlockedBySlot[idx][cat] || [];
+              const existsInCatalog = !window.RoboParts || !Array.isArray(window.RoboParts[cat]) ||
+                window.RoboParts[cat].some((p) => p.id === curId);
+              if (typeof curId !== 'string' || !existsInCatalog || !ownedList.includes(curId)) {
+                st.robots[idx][cat] = defRobots[idx][cat];
+              }
+            });
+          });
 
           this.state = attachSlotMirrors(st);
         }
@@ -389,14 +412,35 @@
 
     recordDailyClear(slotOrAge) {
       if (!Array.isArray(this.state.dailyStamps)) this.state.dailyStamps = [];
+      if (!Array.isArray(this.state.dailyStampsBySlot) || this.state.dailyStampsBySlot.length < 2) {
+        const base = this.state.dailyStamps.filter((d) => typeof d === 'string');
+        this.state.dailyStampsBySlot = [base.slice(), base.slice()];
+      }
       const today = this.getTodayKey();
-      let isNewToday = false;
       if (!this.state.dailyStamps.includes(today)) {
         this.state.dailyStamps.push(today);
-        this.addStars(3, slotOrAge);
-        isNewToday = true;
+      }
+      let isNewToday = false;
+      if (slotOrAge === 'both' || slotOrAge === 'coop') {
+        [0, 1].forEach((idx) => {
+          if (!Array.isArray(this.state.dailyStampsBySlot[idx])) this.state.dailyStampsBySlot[idx] = [];
+          if (!this.state.dailyStampsBySlot[idx].includes(today)) {
+            this.state.dailyStampsBySlot[idx].push(today);
+            this.addStars(3, idx);
+            isNewToday = true;
+          }
+        });
+        if (!isNewToday) this.save();
       } else {
-        this.save();
+        const idx = this.resolveSlot(slotOrAge);
+        if (!Array.isArray(this.state.dailyStampsBySlot[idx])) this.state.dailyStampsBySlot[idx] = [];
+        if (!this.state.dailyStampsBySlot[idx].includes(today)) {
+          this.state.dailyStampsBySlot[idx].push(today);
+          this.addStars(3, idx);
+          isNewToday = true;
+        } else {
+          this.save();
+        }
       }
       return { isNewToday, totalDays: this.state.dailyStamps.length, today };
     },

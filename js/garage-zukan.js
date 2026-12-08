@@ -21,6 +21,7 @@
     gachaRevealTimer: null,
     gachaParticles: null,
     pendingWonPart: null,
+    pendingWonSlot: null,
 
     init() {
       this.canvas = document.getElementById('garageCanvas');
@@ -82,6 +83,7 @@
       this.active = false;
       this.gachaRunning = false;
       this.pendingWonPart = null;
+      this.pendingWonSlot = null;
       if (this.gachaRevealTimer) {
         clearTimeout(this.gachaRevealTimer);
         this.gachaRevealTimer = null;
@@ -109,6 +111,7 @@
     },
 
     selectSlot(slotIdx, silent = false) {
+      if (this.gachaRunning && !silent) return;
       this.slot = slotIdx;
       window.AdaptiveAI.state.activeRobotSlot = slotIdx;
       window.AdaptiveAI.save();
@@ -208,8 +211,9 @@
         return;
       }
 
-      window.AdaptiveAI.addStars(-5, this.slot);
-      const won = window.AdaptiveAI.unlockRandomPart(this.slot);
+      const spinSlot = this.slot;
+      window.AdaptiveAI.addStars(-5, spinSlot);
+      const won = window.AdaptiveAI.unlockRandomPart(spinSlot);
       if (won && window.AdaptiveAI.evaluateBadges) {
         window.AdaptiveAI.evaluateBadges();
       }
@@ -218,11 +222,12 @@
       if (window.AppMain) window.AppMain.refreshHomeBadges();
 
       if (won) {
-        this.openGachaShow(won);
+        this.openGachaShow(won, spinSlot);
       }
     },
 
-    openGachaShow(won) {
+    openGachaShow(won, slotIdx) {
+      const wonSlot = (slotIdx === 0 || slotIdx === 1) ? slotIdx : this.slot;
       const modal = document.getElementById('modal-gacha');
       const titleEl = document.getElementById('gachaPhaseTitle');
       const revInfo = document.getElementById('gachaRevealInfo');
@@ -235,6 +240,7 @@
       if (!modal || !cv || !ctx) {
         this.gachaRunning = false;
         this.pendingWonPart = won || null;
+        this.pendingWonSlot = won ? wonSlot : null;
         if (won) this.finishGachaEquip();
         return;
       }
@@ -250,6 +256,7 @@
 
       this.gachaRunning = true;
       this.pendingWonPart = won;
+      this.pendingWonSlot = wonSlot;
       this.gachaParticles = new window.RoboRenderer.ParticleSystem();
 
       const safeCall = (fn) => {
@@ -516,8 +523,10 @@
 
     finishGachaEquip() {
       const won = this.pendingWonPart;
+      const targetSlot = (this.pendingWonSlot === 0 || this.pendingWonSlot === 1) ? this.pendingWonSlot : this.slot;
       this.gachaRunning = false;
       this.pendingWonPart = null;
+      this.pendingWonSlot = null;
       if (this.gachaRevealTimer) {
         clearTimeout(this.gachaRevealTimer);
         this.gachaRevealTimer = null;
@@ -530,11 +539,17 @@
       if (modal) modal.classList.add('hidden');
 
       if (won) {
+        if (this.slot !== targetSlot) {
+          this.slot = targetSlot;
+          window.AdaptiveAI.state.activeRobotSlot = targetSlot;
+          document.getElementById('btnSlot0').classList.toggle('active', targetSlot === 0);
+          document.getElementById('btnSlot1').classList.toggle('active', targetSlot === 1);
+        }
         this.category = won.cat;
         document.querySelectorAll('#garageCatTabs .pcat-btn').forEach((b) =>
           b.classList.toggle('active', b.getAttribute('data-cat') === won.cat)
         );
-        window.AdaptiveAI.state.robots[this.slot][won.cat] = won.part.id;
+        window.AdaptiveAI.state.robots[targetSlot][won.cat] = won.part.id;
         window.AdaptiveAI.save();
         this.roboPhys.equipFlash = 1.0;
         window.RoboAudio.snap();

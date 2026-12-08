@@ -1237,9 +1237,9 @@
             window.RoboRenderer.drawRobot(ctx, 102, 138, 0.85, window.AdaptiveAI.state.robots[0], { time: tSec, pose: this.heroPose });
             window.RoboRenderer.drawRobot(ctx, 218, 138, 0.85, window.AdaptiveAI.state.robots[1], { time: tSec + 0.8, pose: this.heroPose });
           } else {
-            drawHoloBase(160, 228, 74, tSec);
+            drawHoloBase(160, 213, 70, tSec);
             const cfg = window.AdaptiveAI.getCurrentRobot(age);
-            window.RoboRenderer.drawRobot(ctx, 160, 136, 1.05, cfg, { time: tSec, pose: this.heroPose });
+            window.RoboRenderer.drawRobot(ctx, 160, 125, 0.96, cfg, { time: tSec, pose: this.heroPose });
           }
         } else {
           last = now;
