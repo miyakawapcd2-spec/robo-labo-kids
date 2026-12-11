@@ -50,6 +50,7 @@ ruby rt {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
+  max-height: 100dvh;
   overflow: hidden;
 }
 
@@ -672,7 +673,9 @@ button:active {
 
 .play-stage-wrap {
   position: relative;
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
   width: 100%;
   border-radius: 22px;
   overflow: hidden;
@@ -682,6 +685,8 @@ button:active {
 }
 
 #playCanvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -695,7 +700,7 @@ button:active {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 10px;
+  padding: 8px;
 }
 
 .play-overlay-ui .interactive-panel {
@@ -1096,7 +1101,10 @@ button:active {
 }
 
 .garage-preview-panel {
+  flex: 0 0 46%;
   height: 46%;
+  min-height: 0;
+  min-width: 0;
   background: radial-gradient(circle at 50% 60%, #1f3c78, #0c1733);
   border: 2px solid var(--panel-border);
   border-radius: 20px;
@@ -1107,9 +1115,11 @@ button:active {
 }
 
 #garageCanvas {
-  flex: 1;
+  flex: 1 1 0;
   width: 100%;
+  height: 0;
   min-height: 0;
+  min-width: 0;
   display: block;
 }
 
@@ -1861,6 +1871,7 @@ button:active {
     gap: 12px;
   }
   .garage-preview-panel {
+    flex: 0 0 48%;
     width: 100%;
     height: 48%;
   }
@@ -1904,6 +1915,7 @@ button:active {
     flex-direction: row;
   }
   .garage-preview-panel {
+    flex: 0 0 46%;
     width: 46%;
     height: 100%;
   }
@@ -2469,18 +2481,58 @@ button:active {
 }
 
 /* おかいものコントロールパネル */
+.play-overlay-ui .interactive-panel.money-ctrl-panel {
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.money-ctrl-hint {
+  font-size: 0.72rem;
+  color: #b3e5fc;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.2;
+}
+
 .money-btn-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  flex-wrap: nowrap;
+  gap: 4px;
   justify-content: center;
+  align-items: center;
+}
+
+.money-coins-row .money-coin-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 84px;
+  text-align: center;
+}
+.money-coins-row .money-coin-btn.coin-100 { flex: 1.24 1 0; }
+.money-coins-row .money-coin-btn.coin-50,
+.money-coins-row .money-coin-btn.coin-10  { flex: 1.04 1 0; }
+.money-coins-row .money-coin-btn.coin-5,
+.money-coins-row .money-coin-btn.coin-1   { flex: 0.84 1 0; }
+
+.money-actions-row {
+  gap: 6px;
+}
+
+.money-actions-row .money-undo-btn,
+.money-actions-row .money-pay-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 180px;
+  text-align: center;
 }
 
 .money-coin-btn {
-  padding: 8px 10px;
+  padding: 7px 4px;
   border-radius: 999px;
   border: 2px solid #ffffff;
-  font-size: 0.82rem;
+  font-size: 0.74rem;
   font-weight: 900;
   color: #ffffff;
   background: #37474f;
@@ -2494,23 +2546,23 @@ button:active {
 .money-coin-btn.coin-1   { background: linear-gradient(135deg, #78909c, #b0bec5); color: #102027; }
 
 .money-undo-btn {
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.16);
   border: 2px solid rgba(255, 255, 255, 0.45);
   color: #ffffff;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 900;
   white-space: nowrap;
 }
 
 .money-pay-btn {
-  padding: 8px 14px;
+  padding: 7px 14px;
   border-radius: 12px;
   background: linear-gradient(135deg, #00c853, #69f0ae);
   border: 2px solid #ffffff;
   color: #052612;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -3080,9 +3132,56 @@ button:active {
     padding: 5px 4px;
     font-size: 0.64rem;
   }
+  .play-overlay-ui {
+    padding: 6px;
+  }
+  .play-overlay-ui .interactive-panel.money-ctrl-panel {
+    padding: 6px;
+  }
+  .money-coins-row {
+    gap: 3px;
+  }
+  .money-coin-btn {
+    padding: 7px 2px;
+    font-size: 0.66rem;
+  }
+  .money-undo-btn,
+  .money-pay-btn {
+    padding: 7px 6px;
+    font-size: 0.74rem;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
+  .play-overlay-ui .interactive-panel.money-ctrl-panel {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .money-ctrl-hint {
+    display: none;
+  }
+  .money-coins-row {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .money-actions-row {
+    flex: 0 0 auto;
+    gap: 5px;
+  }
+  .money-actions-row .money-undo-btn,
+  .money-actions-row .money-pay-btn {
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    font-size: 0.76rem;
+  }
+  .money-coin-btn {
+    padding: 6px 6px;
+    font-size: 0.74rem;
+  }
   #screen-garage .play-hud {
     padding: 4px 10px;
   }
@@ -3098,6 +3197,7 @@ button:active {
     gap: 8px;
   }
   #screen-garage .garage-preview-panel {
+    flex: 0 0 46%;
     width: 46%;
     height: 100%;
   }

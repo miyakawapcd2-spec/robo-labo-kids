@@ -13,6 +13,8 @@
     w: 320,
     h: 240,
     rafId: null,
+    resizeObs: null,
+    dpr: 1,
     lastTime: 0,
     particles: null,
     roboPhys: { yOffset: 0, vy: 0, jumping: false, pose: 'idle', poseTimer: 0, equipFlash: 0 },
@@ -50,6 +52,18 @@
       window.addEventListener('resize', () => {
         if (this.active) this.resize();
       });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => {
+          if (this.active) this.resize();
+        });
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        this.resizeObs = new ResizeObserver(() => {
+          if (this.active) this.resize();
+        });
+        if (this.canvas.parentElement) this.resizeObs.observe(this.canvas.parentElement);
+        this.resizeObs.observe(this.canvas);
+      }
     },
 
     open(defaultSlot) {
@@ -58,8 +72,11 @@
       if (typeof defaultSlot === 'number') this.slot = defaultSlot;
       window.AdaptiveAI.state.activeRobotSlot = this.slot;
 
-      this.resize();
       this.selectSlot(this.slot, true);
+      this.resize();
+      requestAnimationFrame(() => {
+        if (this.active) this.resize();
+      });
       window.RoboAudio.playBgm('garage');
 
       this.lastTime = performance.now();
@@ -67,6 +84,16 @@
       const tick = (now) => {
         if (!this.active) return;
         if (!document.hidden) {
+          const dprNow = Math.min(window.devicePixelRatio || 1, 2);
+          const cwNow = this.canvas.clientWidth;
+          const chNow = this.canvas.clientHeight;
+          if (
+            cwNow > 0 &&
+            chNow > 0 &&
+            (Math.abs(cwNow - this.w) > 0.5 || Math.abs(chNow - this.h) > 0.5 || dprNow !== this.dpr)
+          ) {
+            this.resize();
+          }
           const dt = Math.max(0, Math.min(0.05, (now - this.lastTime) / 1000));
           this.lastTime = now;
           this.update(dt, now * 0.001);
@@ -105,18 +132,27 @@
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cw = this.canvas.clientWidth || this.canvas.getBoundingClientRect().width || 300;
       const ch = this.canvas.clientHeight || this.canvas.getBoundingClientRect().height || 180;
-      this.w = Math.max(120, cw);
+      this.dpr = dpr;
+      this.w = Math.max(100, cw);
       this.h = Math.max(48, ch);
-      this.canvas.width = Math.round(this.w * dpr);
-      this.canvas.height = Math.round(this.h * dpr);
+      const targetW = Math.round(this.w * dpr);
+      const targetH = Math.round(this.h * dpr);
+      if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+        this.canvas.width = targetW;
+        this.canvas.height = targetH;
+      }
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     },
 
     getPreviewMetrics() {
-      const sc = Math.min(1.36, Math.max(0.24, Math.min((this.h - 28) / 210, (this.w - 16) / 190)));
+      const byH = (Math.max(48, this.h) * 0.78) / 200;
+      const byW = Math.max(48, this.w - 16) / 184;
+      const sc = Math.min(1.85, Math.max(0.24, Math.min(byH, byW)));
       const ringSc = Math.max(0.45, sc / 0.86);
-      const roboY = Math.round(Math.min(this.h - 6 - 92 * sc, Math.max(112 * sc + 12, this.h * 0.575)));
-      const maxJump = Math.max(4, Math.min(54, roboY - 112 * sc - 6));
+      const minCenterY = 112 * sc + 8;
+      const maxCenterY = Math.max(minCenterY, this.h - 8 - 88 * sc);
+      const roboY = Math.round(Math.min(maxCenterY, Math.max(minCenterY, this.h * 0.57)));
+      const maxJump = Math.max(4, Math.min(48, Math.floor(roboY - 112 * sc - 4)));
       return { sc, ringSc, roboY, maxJump };
     },
 
@@ -192,7 +228,7 @@
         this.roboPhys.pose = 'happy';
         this.roboPhys.poseTimer = 0.7;
         window.RoboAudio.jump();
-        this.particles.burst(this.w * 0.5, this.h * 0.78, '#ffd600', 14, 150);
+        this.particles.burst(this.w * 0.5, Math.min(this.h - 10, m.roboY + 72 * m.sc), '#ffd600', 14, 150);
       }
     },
 
@@ -571,9 +607,16 @@
 
       this.refreshHeader();
       this.renderPartsGrid();
-      const selectedBtn = document.querySelector('#garagePartsGrid .part-item-btn.selected');
-      if (selectedBtn && selectedBtn.scrollIntoView) {
-        selectedBtn.scrollIntoView({ block: 'nearest' });
+      const grid = document.getElementById('garagePartsGrid');
+      const selectedBtn = grid ? grid.querySelector('.part-item-btn.selected') : null;
+      if (grid && selectedBtn) {
+        const gr = grid.getBoundingClientRect();
+        const br = selectedBtn.getBoundingClientRect();
+        if (br.top < gr.top) {
+          grid.scrollTop = Math.max(0, grid.scrollTop + (br.top - gr.top) - 6);
+        } else if (br.bottom > gr.bottom) {
+          grid.scrollTop = Math.max(0, grid.scrollTop + (br.bottom - gr.bottom) + 6);
+        }
       }
       if (window.AppMain) window.AppMain.refreshHomeBadges();
     },

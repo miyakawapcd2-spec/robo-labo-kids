@@ -28,6 +28,7 @@
     resizeObs: null,
     w: 360,
     h: 480,
+    dpr: 1,
     rafId: null,
     lastTime: 0,
     particles: null,
@@ -49,6 +50,9 @@
         if (this.active) this.resizeCanvas();
       };
       window.addEventListener('resize', onResize);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', onResize);
+      }
       if (typeof ResizeObserver !== 'undefined') {
         this.resizeObs = new ResizeObserver(onResize);
         this.resizeObs.observe(this.canvas.parentElement);
@@ -56,21 +60,28 @@
     },
 
     /* P2 #11: CSS transform(scale)の影響を受けない clientWidth/clientHeight で取得し盤面再配置 */
-    resizeCanvas() {
+    resizeCanvas(forceRelayout) {
       if (!this.canvas) return;
       const wrap = this.canvas.parentElement;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const newW = Math.max(260, wrap.clientWidth || wrap.getBoundingClientRect().width);
-      const newH = Math.max(220, wrap.clientHeight || wrap.getBoundingClientRect().height);
+      const cw = wrap.clientWidth || wrap.getBoundingClientRect().width || 300;
+      const ch = wrap.clientHeight || wrap.getBoundingClientRect().height || 180;
+      const newW = Math.max(120, cw);
+      const newH = Math.max(100, ch);
       const prevW = this.w;
       const prevH = this.h;
+      this.dpr = dpr;
       this.w = newW;
       this.h = newH;
-      this.canvas.width = Math.round(this.w * dpr);
-      this.canvas.height = Math.round(this.h * dpr);
+      const targetW = Math.round(this.w * dpr);
+      const targetH = Math.round(this.h * dpr);
+      if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+        this.canvas.width = targetW;
+        this.canvas.height = targetH;
+      }
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      if (this.modeState && (Math.abs(newW - prevW) > 4 || Math.abs(newH - prevH) > 4)) {
+      if (this.modeState && (forceRelayout || Math.abs(newW - prevW) > 0.5 || Math.abs(newH - prevH) > 0.5)) {
         this.relayoutOnResize(prevW, prevH);
       }
     },
@@ -179,6 +190,8 @@
         } else {
           const mm = getMoneyMetrics(this.w, this.h, false);
           st.cardBox = mm.cardBox;
+          st.roboSpot = mm.roboSpot;
+          st.isShortLand = mm.isShortLand;
           if (st.orbs) layoutMoneyOrbs(st.orbs, this.w, this.h, mm);
         }
       }
@@ -213,6 +226,33 @@
       const tick = (now) => {
         if (!this.active || this.sessionId !== mySession) return;
         if (!document.hidden) {
+          const wrap = this.canvas ? this.canvas.parentElement : null;
+          if (wrap) {
+            const dprNow = Math.min(window.devicePixelRatio || 1, 2);
+            const cwNow = wrap.clientWidth;
+            const chNow = wrap.clientHeight;
+            if (
+              cwNow > 0 &&
+              chNow > 0 &&
+              (Math.abs(cwNow - this.w) > 0.5 || Math.abs(chNow - this.h) > 0.5 || dprNow !== this.dpr)
+            ) {
+              this.resizeCanvas(true);
+            }
+          }
+          if (this.modeState && this.modeState.kind === 'money_pay') {
+            const panel = document.getElementById('moneyCtrlPanel');
+            const ph = panel ? panel.offsetHeight : 0;
+            let pt = this.h;
+            if (panel && this.canvas) {
+              pt = Math.max(0, panel.getBoundingClientRect().top - this.canvas.getBoundingClientRect().top);
+            }
+            if (
+              Math.abs(ph - (this.modeState.panelH || 0)) > 0.5 ||
+              Math.abs(pt - (this.modeState.panelTop || 0)) > 0.5
+            ) {
+              this.syncMoneyPayLayout();
+            }
+          }
           const dt = Math.max(0, Math.min(0.05, (now - this.lastTime) / 1000));
           this.lastTime = now;
           this.update(dt, now * 0.001);
@@ -266,6 +306,7 @@
     setPrompt(text, speechText) {
       const qEl = document.getElementById('questionText');
       if (qEl) qEl.textContent = text;
+      this.resizeCanvas();
       this.currentPromptSpeech = speechText || text;
       window.RoboVoice.speak(this.currentPromptSpeech, { priority: 'prompt', interrupt: false });
     },
@@ -287,6 +328,7 @@
         return;
       }
       this.overlay.innerHTML = '';
+      this.resizeCanvas(true);
       this.questionStartMs = performance.now();
       this.updateHud();
 
@@ -748,12 +790,12 @@
           const totalTarget = (targetH % 12) * 60 + targetM;
           const offsetMin = ((this.wave % 3) + 2) * 60;
           const initTotal = (totalTarget + offsetMin) % 720;
-          const cm = getClockMetrics(this.w, this.h, true);
           const label = formatClockLabel(targetH, targetM, true);
           this.setPrompt(
             `はりを【 ${label} 】に あわせて はっしゃ！`,
             `とけいの はりを ${label} に あわせて、はっしゃボタンを おそう！`
           );
+          const cm = getClockMetrics(this.w, this.h, true);
           this.modeState = {
             kind: 'clock_set',
             targetTotalMin: totalTarget,
@@ -791,14 +833,13 @@
           set.add(formatClockLabel(wh, wm, true));
         }
         const choices = shuffleArray(Array.from(set));
-        const cm = getClockMetrics(this.w, this.h, false);
-        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
-        layoutClockOrbs(orbs, this.w, this.h, cm);
-
         this.setPrompt(
           'とけいは なんじかな？ ただしいものを タッチ！',
           'とけいの はりを みて、いま なんじか タッチしてね！'
         );
+        const cm = getClockMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutClockOrbs(orbs, this.w, this.h, cm);
         this.modeState = {
           kind: 'clock_choice',
           subMode: 'read_4',
@@ -823,12 +864,12 @@
           const totalTarget = (targetH % 12) * 60 + targetM;
           const offsetMin = 65 + (this.wave % 3) * 15;
           const initTotal = (totalTarget - offsetMin + 720) % 720;
-          const cm = getClockMetrics(this.w, this.h, true);
           const label = formatClockLabel(targetH, targetM, false);
           this.setPrompt(
             `はりを【 ${label} 】に あわせて はっしゃ！`,
             `とけいの はりを ${label} に あわせて、はっしゃボタンを おそう！`
           );
+          const cm = getClockMetrics(this.w, this.h, true);
           this.modeState = {
             kind: 'clock_set',
             targetTotalMin: totalTarget,
@@ -874,10 +915,6 @@
           set.add(formatClockLabel(ch, cmVal, false));
         }
         const choices = shuffleArray(Array.from(set));
-        const cm = getClockMetrics(this.w, this.h, false);
-        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
-        layoutClockOrbs(orbs, this.w, this.h, cm);
-
         if (isCalc) {
           const baseLbl = formatClockLabel(baseH, baseM, false);
           const deltaStr = formatMinuteJp(deltaMin);
@@ -891,6 +928,9 @@
             'ながいはりと みじかいはりを みて、いま なんじなんぷんか タッチしよう！'
           );
         }
+        const cm = getClockMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutClockOrbs(orbs, this.w, this.h, cm);
         this.modeState = {
           kind: 'clock_choice',
           subMode: isCalc ? 'calc_7' : 'read_7',
@@ -1100,11 +1140,11 @@
           const targetPrice = pList[Math.floor(Math.random() * pList.length)];
           this.usedMoneyKeys.add(`4p:${targetPrice}`);
           const item = SHOP_ITEMS[(targetPrice / 10 + this.wave) % SHOP_ITEMS.length];
-          const mm = getMoneyMetrics(this.w, this.h, true);
           this.setPrompt(
             `${item.name}（${targetPrice}えん）を ぴったり はらおう！`,
             `${item.name} は ${targetPrice}えん だよ！おかねを えらんで はらうボタンを おそう！`
           );
+          const mm = getMoneyMetrics(this.w, this.h, true);
           this.modeState = {
             kind: 'money_pay',
             items: [{ emoji: item.emoji, name: item.name, price: targetPrice }],
@@ -1112,7 +1152,11 @@
             coinsAvail,
             paidCoins: [],
             cardBox: mm.cardBox,
+            trayBox: mm.trayBox,
+            roboSpot: mm.roboSpot,
+            isShortLand: mm.isShortLand,
             panelH: 0,
+            panelTop: 0,
             locked: false
           };
           this.renderMoneyControlUI();
@@ -1155,14 +1199,14 @@
           if (cand >= 10 && cand <= 250) set.add(`${cand}えん`);
         }
         const choices = shuffleArray(Array.from(set));
-        const mm = getMoneyMetrics(this.w, this.h, false);
-        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
-        layoutMoneyOrbs(orbs, this.w, this.h, mm);
-
         this.setPrompt(
           'コインは ぜんぶで いくらかな？ ただしいものを タッチ！',
           'ならんでいる コインを あわせて いくらになるか タッチしてね！'
         );
+        const mm = getMoneyMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutMoneyOrbs(orbs, this.w, this.h, mm);
+
         this.modeState = {
           kind: 'money_choice',
           dispCoins,
@@ -1170,6 +1214,8 @@
           answer: `${ansSum}えん`,
           orbs,
           cardBox: mm.cardBox,
+          roboSpot: mm.roboSpot,
+          isShortLand: mm.isShortLand,
           showHint: false,
           locked: false
         };
@@ -1211,10 +1257,6 @@
           if (c >= 5 && c < paidVal) set.add(`${c}えん`);
         }
         const choices = shuffleArray(Array.from(set));
-        const mm = getMoneyMetrics(this.w, this.h, false);
-        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
-        layoutMoneyOrbs(orbs, this.w, this.h, mm);
-
         const promptText = useTwo
           ? `2つで ${targetPrice}えん！${paidVal}えん だすと おつりは いくら？`
           : `${items[0].name}（${targetPrice}えん）に ${paidVal}えん だすと おつりは いくら？`;
@@ -1222,6 +1264,10 @@
           promptText,
           `${targetPrice}えんの ものに ${paidVal}えん だしたときの おつりは いくらかな？`
         );
+        const mm = getMoneyMetrics(this.w, this.h, false);
+        const orbs = choices.map((val, idx) => ({ val, x: 0, y: 0, baseY: 0, r: 40, shake: 0, phase: idx * 1.1 }));
+        layoutMoneyOrbs(orbs, this.w, this.h, mm);
+
         this.modeState = {
           kind: 'money_change',
           items,
@@ -1232,6 +1278,8 @@
           answer: `${changeAns}えん`,
           orbs,
           cardBox: mm.cardBox,
+          roboSpot: mm.roboSpot,
+          isShortLand: mm.isShortLand,
           showHint: false,
           locked: false
         };
@@ -1257,7 +1305,6 @@
         targetPrice = pick.price7 || payPrices[this.wave % payPrices.length];
         payItems = [{ emoji: pick.emoji, name: pick.name, price: targetPrice }];
       }
-      const mm = getMoneyMetrics(this.w, this.h, true);
       const pTitle = useTwoPay
         ? `2つ あわせて（${targetPrice}えん）を ぴったり はらおう！`
         : `${payItems[0].name}（${targetPrice}えん）を ぴったり はらおう！`;
@@ -1265,6 +1312,7 @@
         pTitle,
         `ぜんぶで ${targetPrice}えん に なるように コインを いれて はらおう！`
       );
+      const mm = getMoneyMetrics(this.w, this.h, true);
       this.modeState = {
         kind: 'money_pay',
         items: payItems,
@@ -1272,7 +1320,11 @@
         coinsAvail: [100, 50, 10, 5, 1],
         paidCoins: [],
         cardBox: mm.cardBox,
+        trayBox: mm.trayBox,
+        roboSpot: mm.roboSpot,
+        isShortLand: mm.isShortLand,
         panelH: 0,
+        panelTop: 0,
         locked: false
       };
       this.renderMoneyControlUI();
@@ -1283,20 +1335,28 @@
       if (!st || st.kind !== 'money_pay') return;
       const panel = document.getElementById('moneyCtrlPanel');
       st.panelH = panel ? panel.offsetHeight : 0;
-      const mm = getMoneyMetrics(this.w, this.h, true, st.panelH);
+      st.panelTop = (panel && this.canvas)
+        ? Math.max(0, panel.getBoundingClientRect().top - this.canvas.getBoundingClientRect().top)
+        : Math.max(0, this.h - (st.panelH ? st.panelH + 10 : 124));
+      const mm = getMoneyMetrics(this.w, this.h, true, st.panelH, st.panelTop);
       st.cardBox = mm.cardBox;
+      st.trayBox = mm.trayBox;
+      st.roboSpot = mm.roboSpot;
+      st.isShortLand = mm.isShortLand;
     },
 
     renderMoneyControlUI() {
       const st = this.modeState;
       if (!st || st.kind !== 'money_pay') return;
       this.overlay.innerHTML = `
-        <div class="interactive-panel" id="moneyCtrlPanel">
-          <div style="font-size:0.76rem;color:#b3e5fc;font-weight:800;margin-bottom:5px;">
+        <div class="interactive-panel money-ctrl-panel" id="moneyCtrlPanel">
+          <div class="money-ctrl-hint">
             🪙 コインを タッチして【 <span style="color:#ffd600;">${st.targetPrice}えん</span> 】に しよう！
           </div>
-          <div class="money-btn-row">
+          <div class="money-btn-row money-coins-row">
             ${st.coinsAvail.map((c) => `<button class="money-coin-btn coin-${c}" data-coin="${c}">+${c}えん</button>`).join('')}
+          </div>
+          <div class="money-btn-row money-actions-row">
             <button class="money-undo-btn" id="btnMoneyUndo">↩️ もどす</button>
             <button class="money-pay-btn" id="btnMoneyPay">💰 はらう！</button>
           </div>
@@ -1355,31 +1415,28 @@
       const roboCfg = window.AdaptiveAI.getCurrentRobot(this.age);
       const isTab = this.w >= 640 && this.h >= 500;
       const isPay = st.kind === 'money_pay';
-      const isShortLand = !isPay && this.w >= 480 && this.h < 340;
+      const mmNow = getMoneyMetrics(this.w, this.h, isPay, st.panelH, st.panelTop);
+      const isShortLand = (st.isShortLand !== undefined) ? st.isShortLand : mmNow.isShortLand;
+      const roboSpot = st.roboSpot !== undefined ? st.roboSpot : mmNow.roboSpot;
 
-      if (!isPay) {
-        const rx = isShortLand ? 34 : this.w * 0.5;
-        const ry = isShortLand ? this.h - 30 : (isTab ? this.h - 74 : this.h - 54);
-        const rSc = isTab ? 0.72 : (isShortLand ? 0.32 : 0.52);
-        window.RoboRenderer.drawRobot(ctx, rx, ry, rSc, roboCfg, { time: t, pose: this.roboAnim.pose });
+      if (roboSpot) {
+        window.RoboRenderer.drawRobot(ctx, roboSpot.x, roboSpot.y, roboSpot.sc, roboCfg, { time: t, pose: this.roboAnim.pose });
       }
 
-      if (this.beamShot && !isPay) {
-        const rx = isShortLand ? 34 : this.w * 0.5;
-        const ry = isShortLand ? this.h - 30 : (isTab ? this.h - 74 : this.h - 54);
+      if (this.beamShot && !isPay && roboSpot) {
         ctx.save();
         ctx.strokeStyle = '#ffd600';
         ctx.lineWidth = 12;
         ctx.shadowColor = '#00e5ff';
         ctx.shadowBlur = 18;
         ctx.beginPath();
-        ctx.moveTo(rx, ry - 22);
+        ctx.moveTo(roboSpot.x, roboSpot.y - 22 * roboSpot.sc);
         ctx.lineTo(this.beamShot.tx, this.beamShot.ty);
         ctx.stroke();
         ctx.restore();
       }
 
-      const cb = st.cardBox || getMoneyMetrics(this.w, this.h, isPay, st.panelH).cardBox;
+      const cb = st.cardBox || mmNow.cardBox;
       ctx.save();
       window.RoboRenderer.roundRectPath(ctx, cb.x, cb.y, cb.w, cb.h, 18);
       const cg = ctx.createLinearGradient(cb.x, cb.y, cb.x, cb.y + cb.h);
@@ -1445,38 +1502,57 @@
           ctx.fillText(`ヒント: ${st.paidVal} - ${st.targetPrice} = ?`, cb.x + cb.w * 0.5, cb.y + cb.h - 11);
         }
       } else if (isPay) {
-        const emTxt = st.items.map((it) => it.emoji).join(' ');
-        const nmTxt = st.items.length > 1
-          ? `${st.items[0].name} ＋ ${st.items[1].name}`
-          : st.items[0].name;
-        ctx.font = isTab ? '38px sans-serif' : '28px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(emTxt, cb.x + (isTab ? 56 : 42), cb.y + cb.h * 0.5, isTab ? 88 : 62);
+        if (isShortLand) {
+          const emTxt = st.items.map((it) => it.emoji).join(' ');
+          const nmTxt = st.items.length > 1
+            ? `${st.items[0].name} ＋ ${st.items[1].name}`
+            : st.items[0].name;
+          ctx.font = '28px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(emTxt, cb.x + cb.w * 0.5, cb.y + cb.h * 0.28, cb.w - 16);
 
-        ctx.fillStyle = '#ffffff';
-        ctx.font = isTab ? '900 18px sans-serif' : '900 13px sans-serif';
-        ctx.fillText(nmTxt, cb.x + cb.w * 0.61, cb.y + cb.h * 0.34, cb.w * 0.66);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '900 13px sans-serif';
+          ctx.fillText(nmTxt, cb.x + cb.w * 0.5, cb.y + cb.h * 0.56, cb.w - 16);
 
-        ctx.fillStyle = '#ffd600';
-        ctx.font = isTab ? '900 25px sans-serif' : '900 19px sans-serif';
-        ctx.fillText(`ねだん：${st.targetPrice}えん`, cb.x + cb.w * 0.61, cb.y + cb.h * 0.72, cb.w * 0.66);
+          ctx.fillStyle = '#ffd600';
+          ctx.font = '900 18px sans-serif';
+          ctx.fillText(`ねだん：${st.targetPrice}えん`, cb.x + cb.w * 0.5, cb.y + cb.h * 0.80, cb.w - 16);
+        } else {
+          const emTxt = st.items.map((it) => it.emoji).join(' ');
+          const nmTxt = st.items.length > 1
+            ? `${st.items[0].name} ＋ ${st.items[1].name}`
+            : st.items[0].name;
+          ctx.font = isTab ? '38px sans-serif' : '28px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(emTxt, cb.x + (isTab ? 56 : 42), cb.y + cb.h * 0.5, isTab ? 88 : 62);
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = isTab ? '900 18px sans-serif' : '900 13px sans-serif';
+          ctx.fillText(nmTxt, cb.x + cb.w * 0.61, cb.y + cb.h * 0.34, cb.w * 0.66);
+
+          ctx.fillStyle = '#ffd600';
+          ctx.font = isTab ? '900 25px sans-serif' : '900 19px sans-serif';
+          ctx.fillText(`ねだん：${st.targetPrice}えん`, cb.x + cb.w * 0.61, cb.y + cb.h * 0.72, cb.w * 0.66);
+        }
       }
       ctx.restore();
 
       if (isPay) {
-        const panelReserve = (st.panelH && st.panelH > 0) ? (st.panelH + 14) : (isTab ? 138 : 124);
-        const availH = Math.max(100, this.h - panelReserve);
-        const trayTop = cb.y + cb.h + 8;
-        const trayH = Math.max(46, availH - trayTop - 4);
-        const trayW = cb.w;
+        const tb = st.trayBox || mmNow.trayBox;
+        const trayX = tb.x;
+        const trayTop = tb.y;
+        const trayH = tb.h;
+        const trayW = tb.w;
 
         ctx.save();
         const totalPaid = st.paidCoins.reduce((a, b) => a + b, 0);
         const matchOk = totalPaid === st.targetPrice;
 
-        window.RoboRenderer.roundRectPath(ctx, cb.x, trayTop, trayW, trayH, 16);
-        const tg = ctx.createLinearGradient(cb.x, trayTop, cb.x, trayTop + trayH);
+        window.RoboRenderer.roundRectPath(ctx, trayX, trayTop, trayW, trayH, 16);
+        const tg = ctx.createLinearGradient(trayX, trayTop, trayX, trayTop + trayH);
         tg.addColorStop(0, matchOk ? 'rgba(12, 58, 46, 0.92)' : 'rgba(14, 28, 66, 0.90)');
         tg.addColorStop(1, 'rgba(6, 13, 34, 0.94)');
         ctx.fillStyle = tg;
@@ -1487,19 +1563,19 @@
 
         // レジカウンター上部ハイライトライン
         ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        window.RoboRenderer.roundRectPath(ctx, cb.x + 8, trayTop + 3, trayW - 16, 4, 2);
+        window.RoboRenderer.roundRectPath(ctx, trayX + 8, trayTop + 3, trayW - 16, 4, 2);
         ctx.fill();
 
         ctx.fillStyle = matchOk ? '#69f0ae' : (totalPaid > st.targetPrice ? '#ff80ab' : '#ffd600');
         ctx.font = isTab ? '900 18px sans-serif' : '900 14px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`いれた おかね：${totalPaid}えん`, cb.x + trayW * 0.5, trayTop + 17);
+        ctx.fillText(`いれた おかね：${totalPaid}えん`, trayX + trayW * 0.5, trayTop + 17);
 
         if (st.paidCoins.length === 0) {
           ctx.fillStyle = '#90caf9';
           ctx.font = '800 12px sans-serif';
-          ctx.fillText('したの ボタンで コインを いれてね！', cb.x + trayW * 0.5, trayTop + Math.max(36, trayH * 0.62));
+          ctx.fillText('したの ボタンで コインを いれてね！', trayX + trayW * 0.5, trayTop + Math.max(36, trayH * 0.62));
         } else {
           const perRow = Math.min(7, st.paidCoins.length);
           const rows = Math.ceil(st.paidCoins.length / 7);
@@ -1510,7 +1586,7 @@
             const rowIdx = Math.floor(idx / 7);
             const colIdx = idx % 7;
             const rowLen = Math.min(7, st.paidCoins.length - rowIdx * 7);
-            const startX = cb.x + (trayW - (rowLen - 1) * (cr * 2.2)) * 0.5;
+            const startX = trayX + (trayW - (rowLen - 1) * (cr * 2.2)) * 0.5;
             const cxp = startX + colIdx * (cr * 2.2);
             const bodyH = Math.max(24, trayH - 30);
             const targetY = trayTop + 28 + (rowIdx + 0.5) * (bodyH / rows);
@@ -1553,12 +1629,12 @@
 
           ctx.fillStyle = '#ffffff';
           const str = String(o.val);
-          const baseFs = str.length >= 6 ? 14 : 17;
-          const fs = Math.round(baseFs * Math.max(0.95, Math.min(1.4, o.r / 42)));
+          const baseFs = str.length >= 6 ? 14 : (str.length >= 5 ? 16 : 18);
+          const fs = Math.round(baseFs * Math.max(0.68, Math.min(1.4, o.r / 40)));
           ctx.font = `900 ${fs}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(str, 0, 1);
+          ctx.fillText(str, 0, 1, o.r * 1.66);
           ctx.restore();
         }
       }
@@ -4237,27 +4313,90 @@
     ctx.restore();
   }
 
-  function getMoneyMetrics(w, h, isPay, panelH) {
+  function getMoneyMetrics(w, h, isPay, panelH, panelTop) {
     const isTab = w >= 640 && h >= 500;
+    const isShortLand = w >= 480 && h < 360;
     if (isPay) {
-      const panelReserve = (panelH && panelH > 0) ? (panelH + 14) : (isTab ? 138 : 124);
-      const availH = Math.max(100, h - panelReserve);
+      const fallbackReserve = (panelH && panelH > 0) ? (panelH + 14) : (isTab ? 138 : 124);
+      const panelLimitY = (panelTop && panelTop > 40)
+        ? Math.min(panelTop - 6, h - (panelH || 0) - 8)
+        : (h - fallbackReserve);
+      if (isShortLand) {
+        const availH = Math.max(72, panelLimitY - 8);
+        const cardW = Math.min(260, Math.round((w - 28) * 0.42));
+        const cardX = 12;
+        const cardY = 6;
+        const cardH = Math.min(136, availH);
+        const trayX = cardX + cardW + 10;
+        const trayW = Math.max(160, w - trayX - 12);
+        const trayY = 6;
+        const trayH = Math.min(168, availH);
+        return {
+          cardBox: { x: cardX, y: cardY, w: cardW, h: cardH },
+          trayBox: { x: trayX, y: trayY, w: trayW, h: trayH },
+          roboSpot: null,
+          isShortLand: true
+        };
+      }
       const bw = isTab ? Math.min(540, w - 48) : Math.min(344, w - 22);
       const bx = (w - bw) * 0.5;
-      const by = 6;
-      const bh = Math.min(isTab ? 96 : 68, Math.max(44, availH * 0.42));
-      return { cardBox: { x: bx, y: by, w: bw, h: bh }, isShortLand: false };
+      const by = isTab ? 10 : 6;
+      const availFromTop = Math.max(96, panelLimitY - by);
+      const bh = Math.min(isTab ? 96 : 70, Math.max(46, Math.round(availFromTop * 0.36)));
+      const trayGap = isTab ? 10 : 8;
+      const trayY = by + bh + trayGap;
+      const rem = Math.max(54, panelLimitY - trayY);
+      const minTrayH = isTab ? 118 : 88;
+      const maxTrayH = isTab ? 210 : 168;
+      const roboNeed = isTab ? 148 : 96;
+      let trayH = Math.min(maxTrayH, rem);
+      let roboSpot = null;
+      if (rem >= minTrayH + roboNeed) {
+        trayH = Math.min(maxTrayH, Math.max(minTrayH, rem - roboNeed));
+        const afterTrayY = trayY + trayH + 8;
+        const roboSpace = Math.max(0, panelLimitY - afterTrayY);
+        const rSc = isTab
+          ? Math.min(0.86, Math.max(0.55, (roboSpace - 18) / 180))
+          : Math.min(0.62, Math.max(0.38, (roboSpace - 12) / 170));
+        const minRY = afterTrayY + 106 * rSc;
+        const maxRY = panelLimitY - 88 * rSc;
+        const roboY = maxRY >= minRY
+          ? Math.round((minRY + maxRY) * 0.5)
+          : Math.round(afterTrayY + roboSpace * 0.55);
+        roboSpot = { x: w * 0.5, y: roboY, sc: rSc };
+      }
+      trayH = Math.min(trayH, Math.max(48, panelLimitY - trayY));
+      return {
+        cardBox: { x: bx, y: by, w: bw, h: bh },
+        trayBox: { x: bx, y: trayY, w: bw, h: trayH },
+        roboSpot,
+        isShortLand: false
+      };
     }
-    if (w >= 480 && h < 340) {
+    if (isShortLand) {
       const bw = Math.min(260, w * 0.40);
-      const bh = Math.max(92, Math.min(155, h - 76));
-      return { cardBox: { x: 14, y: 12, w: bw, h: bh }, isShortLand: true };
+      const bh = Math.max(84, Math.min(150, h - 76));
+      return {
+        cardBox: { x: 14, y: 10, w: bw, h: bh },
+        roboSpot: { x: 14 + Math.min(44, bw * 0.25), y: h - 30, sc: 0.30 },
+        isShortLand: true,
+        botY: h - 12
+      };
     }
     const bw = isTab ? Math.min(540, w - 48) : Math.min(340, w - 24);
     const bx = (w - bw) * 0.5;
     const by = isTab ? 14 : 8;
-    const bh = isTab ? 142 : 108;
-    return { cardBox: { x: bx, y: by, w: bw, h: bh }, isShortLand: false };
+    const bh = isTab ? 142 : Math.min(108, Math.max(80, Math.round(h * 0.27)));
+    const rSc = isTab ? 0.70 : (h < 420 ? 0.42 : 0.50);
+    const roboY = h - Math.round(90 * rSc) - 8;
+    const roboHeadTop = roboY - Math.ceil(112 * rSc);
+    const botY = roboHeadTop - 10;
+    return {
+      cardBox: { x: bx, y: by, w: bw, h: bh },
+      roboSpot: { x: w * 0.5, y: roboY, sc: rSc },
+      isShortLand: false,
+      botY
+    };
   }
 
   function layoutMoneyOrbs(orbs, w, h, mm) {
@@ -4297,15 +4436,16 @@
       return;
     }
 
-    const topY = cb.y + cb.h + (isTab ? 18 : 12);
-    const botY = h - (isTab ? 132 : 102);
-    const areaH = Math.max(110, botY - topY);
+    const topY = cb.y + cb.h + (isTab ? 16 : 10);
+    const botY = (mm.botY && mm.botY > topY + 70) ? mm.botY : Math.max(topY + 80, h - (isTab ? 156 : 118));
+    const areaH = Math.max(76, botY - topY);
 
     if (n === 4 && w < 540) {
-      const r = Math.min(42, areaH * 0.20, w * 0.13);
-      const dx = Math.min(92, Math.max(r * 2 + 16, w * 0.24));
-      const y1 = topY + areaH * 0.24;
-      const y2 = topY + areaH * 0.76;
+      const r = Math.max(20, Math.min(42, (areaH - 12) * 0.22, w * 0.13));
+      const dx = Math.min(92, Math.max(r * 2 + 12, w * 0.24));
+      const gap = Math.max(4, (areaH - r * 4) / 3);
+      const y1 = topY + gap * 0.85 + r;
+      const y2 = botY - gap * 0.85 - r;
       const pos = [[-dx, y1], [dx, y1], [-dx, y2], [dx, y2]];
       orbs.forEach((o, i) => {
         o.x = w * 0.5 + pos[i][0];
@@ -4317,11 +4457,12 @@
       const spanW = isTab ? Math.min(w - 60, 740) : (w - 22);
       const startX = (w - spanW) * 0.5;
       const laneW = spanW / n;
-      const r = Math.min(isTab ? 58 : 44, laneW * 0.44, areaH * 0.42);
+      const r = Math.max(22, Math.min(isTab ? 58 : 44, laneW * 0.44, (areaH - 12) * 0.44));
       const yMid = topY + areaH * 0.5;
+      const stagger = Math.min(5, Math.max(0, (areaH - r * 2 - 8) * 0.4));
       orbs.forEach((o, i) => {
         o.x = startX + laneW * (i + 0.5);
-        o.baseY = yMid + (i % 2 === 0 ? -4 : 6);
+        o.baseY = yMid + (i % 2 === 0 ? -stagger : stagger);
         o.y = o.baseY;
         o.r = r;
       });
